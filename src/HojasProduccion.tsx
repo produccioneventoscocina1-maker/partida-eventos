@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
-import { calcular, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
+import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
 type Menu = { id: string; nombre: string; area: string };
 type LineaDB = {
@@ -254,6 +254,27 @@ export default function HojasProduccion() {
     else { setMsg({ tipo: "ok", texto: `Plantilla de "${m.nombre}" guardada.` }); setPlantillas((p) => new Set(p).add(m.id)); }
   }
 
+  async function subirVarias(files: File[]) {
+    if (!files.length) return;
+    setMsg(null);
+    const ok: string[] = [];
+    const sinPareja: string[] = [];
+    for (const f of files) {
+      const k = claveNombre(f.name);
+      const m = menus.find((x) => claveNombre(x.nombre) === k) ?? menus.find((x) => k.startsWith(claveNombre(x.nombre)) || claveNombre(x.nombre).startsWith(k));
+      if (!m) { sinPareja.push(f.name); continue; }
+      const r = await supabase.storage.from("plantillas").upload(`eventos/${m.id}.xlsx`, f, {
+        upsert: true, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      if (r.error) sinPareja.push(`${f.name} (${r.error.message})`);
+      else { ok.push(m.nombre); setPlantillas((p) => new Set(p).add(m.id)); }
+    }
+    setMsg({
+      tipo: sinPareja.length ? "error" : "ok",
+      texto: `Guardadas: ${ok.join(", ") || "ninguna"}.` + (sinPareja.length ? ` No se han podido asignar: ${sinPareja.join(", ")}. Súbelas con el botón de su menú.` : ""),
+    });
+  }
+
   async function guardarCelda(h: HL, valor: number | null) {
     const r = await supabase.from("hoja_lineas").update({ cantidad_final: valor }).eq("id", h.id);
     if (r.error) setMsg({ tipo: "error", texto: "No se ha podido guardar el cambio." });
@@ -425,6 +446,10 @@ export default function HojasProduccion() {
         <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
           <h2 className="font-semibold">Plantillas Excel</h2>
           <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
+          <label className="flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-stone-300 px-4 py-5 text-sm font-medium hover:border-stone-500">
+            Pulsa aquí y elige los 6 Excel a la vez (se asignan solos a cada menú)
+            <input type="file" accept=".xlsx" multiple className="hidden" onChange={(e) => { subirVarias(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+          </label>
           <ul className="divide-y divide-stone-100 text-sm">
             {menus.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

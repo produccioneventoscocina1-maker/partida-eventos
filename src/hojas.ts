@@ -117,3 +117,16 @@ export function semanaTexto(lunes: string): string {
   const [, m2, d2] = fin.split("-");
   return `${d1}/${m1} AL ${d2}/${m2}/${a1}`;
 }
+
+/** Nombre de archivo o de menú comparable: sin acentos, sin fechas ni palabras sueltas, números romanos en cifras. */
+export function claveNombre(texto: string): string {
+  const romanos: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "5" };
+  return texto
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/\.xlsx$/, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter((p) => p && !/^\d{4,}$/.test(p) && !["hp", "ods", "xlsx", "plantilla", "vacio"].includes(p))
+    .map((p) => romanos[p] ?? p)
+    .join(" ");
+}
