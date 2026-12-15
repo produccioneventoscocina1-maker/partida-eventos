@@ -1,10 +1,11 @@
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
-import Layout from "./components/Layout";
-import Cargando from "./components/Cargando";
-import Login from "./pages/Login";
-import Panel from "./pages/Panel";
-import Usuarios from "./pages/Usuarios";
+import Layout from "./Layout";
+import Cargando from "./Cargando";
+import Login from "./Login";
+import Panel from "./Panel";
+import Usuarios from "./Usuarios";
+import OrdenesServicio from "./OrdenesServicio";
 
 // Rutas que exigen sesión iniciada.
 function Protegida() {
@@ -34,6 +35,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/panel" element={<Panel />} />
           <Route element={<SoloAdmin />}>
+            <Route path="/admin/ordenes" element={<OrdenesServicio />} />
             <Route path="/admin/usuarios" element={<Usuarios />} />
           </Route>
         </Route>
