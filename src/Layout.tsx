@@ -41,6 +41,9 @@ export default function Layout() {
               <Link to="/panel" className="text-stone-600 hover:text-stone-900">
                 Panel
               </Link>
+              <Link to="/hojas" className="text-stone-600 hover:text-stone-900">
+                Hojas de producción
+              </Link>
               {esAdmin && (
                 <Link to="/admin/ordenes" className="text-stone-600 hover:text-stone-900">
                   Órdenes de servicio

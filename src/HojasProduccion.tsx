@@ -1,0 +1,443 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "./auth";
+import { supabase } from "./supabase";
+import { calcular, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
+
+type Menu = { id: string; nombre: string; area: string };
+type LineaDB = {
+  id: string; menu_id: string; orden: number; grupo: string | null; componente: string; unidad: string;
+  cantidad_por_pax: number; porcentaje: number; divisor: number; fila_plantilla: number | null;
+};
+type Serv = {
+  id: string; fecha: string; hora_inicio: string | null; hora_fin: string | null; funcion: string; sala: string | null;
+  pax: number | null; estado: string | null; menu_id: string | null; area: string | null;
+  ods: { nombre_reserva: string; cliente: string | null } | null;
+};
+type Hoja = {
+  id: string; semana_inicio: string; area: string; estado: string; version: number;
+  aprobado_en: string | null; publicado_en: string | null; archivo_excel_path: string | null;
+};
+type HL = { id: string; servicio_id: string | null; menu_linea_id: string | null; cantidad_calculada: number | null; cantidad_final: number | null };
+
+const ESTADOS: Record<string, string> = {
+  borrador: "Borrador", en_revision: "En revisión", aprobada: "Aprobada", publicada: "Publicada", archivada: "Archivada",
+};
+
+async function todo<T>(mk: (d: number, h: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let d = 0; ; d += 1000) {
+    const { data, error } = await mk(d, d + 999);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+const hh = (t: string | null) => (t ? t.slice(0, 5) : "");
+const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim();
+
+function descargar(nombre: string, datos: Uint8Array) {
+  const blob = new Blob([datos.slice().buffer as ArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+type Bloque = { menu: Menu; parte: number; partes: number; servs: Serv[] };
+
+export default function HojasProduccion() {
+  const { perfil } = useAuth();
+  const esAdmin = perfil?.rol === "admin";
+  const [lunes, setLunes] = useState(() => lunesDe(new Date().toISOString().slice(0, 10)));
+  const [menus, setMenus] = useState<Menu[]>([]);
+  const [lineas, setLineas] = useState<LineaDB[]>([]);
+  const [servs, setServs] = useState<Serv[]>([]);
+  const [hoja, setHoja] = useState<Hoja | null>(null);
+  const [hls, setHls] = useState<HL[]>([]);
+  const [plantillas, setPlantillas] = useState<Set<string>>(new Set());
+  const [archivos, setArchivos] = useState<string[]>([]);
+  const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [cargando, setCargando] = useState(true);
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const fin = sumarDias(lunes, 6);
+      const [m, l, s] = await Promise.all([
+        supabase.from("menus").select("id,nombre,area").eq("activo", true).eq("area", "eventos").order("nombre"),
+        todo<LineaDB>((d, h) =>
+          supabase.from("menu_lineas")
+            .select("id,menu_id,orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla")
+            .order("orden").range(d, h)),
+        supabase.from("servicios")
+          .select("id,fecha,hora_inicio,hora_fin,funcion,sala,pax,estado,menu_id,area,ods(nombre_reserva,cliente)")
+          .eq("area", "eventos").gte("fecha", lunes).lte("fecha", fin).order("fecha").order("hora_inicio"),
+      ]);
+      if (m.error || s.error) throw m.error ?? s.error;
+      setMenus((m.data ?? []) as Menu[]);
+      setLineas(l.map((x) => ({ ...x, cantidad_por_pax: Number(x.cantidad_por_pax), porcentaje: Number(x.porcentaje), divisor: Number(x.divisor) })));
+      setServs((s.data ?? []) as unknown as Serv[]);
+
+      const h = await supabase.from("hojas_produccion").select("*").eq("semana_inicio", lunes).eq("area", "eventos")
+        .order("version", { ascending: false }).limit(1);
+      const hj = ((h.data ?? [])[0] as Hoja | undefined) ?? null;
+      setHoja(hj);
+      if (hj) {
+        const rows = await todo<HL>((d, hasta) =>
+          supabase.from("hoja_lineas").select("id,servicio_id,menu_linea_id,cantidad_calculada,cantidad_final")
+            .eq("hoja_id", hj.id).range(d, hasta));
+        setHls(rows.map((r) => ({ ...r, cantidad_calculada: r.cantidad_calculada == null ? null : Number(r.cantidad_calculada),
+          cantidad_final: r.cantidad_final == null ? null : Number(r.cantidad_final) })));
+        const f = await supabase.storage.from("hojas").list(hj.id);
+        setArchivos((f.data ?? []).map((x) => x.name));
+      } else {
+        setHls([]);
+        setArchivos([]);
+      }
+      if (esAdmin) {
+        const p = await supabase.storage.from("plantillas").list("eventos");
+        setPlantillas(new Set((p.data ?? []).map((x) => x.name.replace(/\.xlsx$/, ""))));
+      }
+    } catch (e) {
+      setMsg({ tipo: "error", texto: "No se han podido cargar los datos: " + ((e as { message?: string }).message ?? "") });
+    } finally {
+      setCargando(false);
+    }
+  }, [lunes, esAdmin]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  // ---- agrupación: un bloque = una plantilla (máx. 4 servicios)
+  const bloques = useMemo<Bloque[]>(() => {
+    const out: Bloque[] = [];
+    for (const m of menus) {
+      const lista = servs.filter((s) => s.menu_id === m.id && (s.pax ?? 0) > 0);
+      const partes = Math.ceil(lista.length / 4);
+      for (let i = 0; i < partes; i++) out.push({ menu: m, parte: i + 1, partes, servs: lista.slice(i * 4, i * 4 + 4) });
+    }
+    return out;
+  }, [menus, servs]);
+
+  const sinFicha = servs.filter((s) => !s.menu_id || !(s.pax && s.pax > 0));
+  const hlMap = useMemo(() => {
+    const m = new Map<string, HL>();
+    for (const h of hls) if (h.servicio_id && h.menu_linea_id) m.set(`${h.servicio_id}|${h.menu_linea_id}`, h);
+    return m;
+  }, [hls]);
+  const huerfanas = hls.some((h) => !h.servicio_id);
+  const editable = esAdmin && !!hoja && (hoja.estado === "borrador" || hoja.estado === "en_revision");
+
+  // ---- generar borrador
+  async function generar() {
+    setOcupado(true); setMsg(null);
+    try {
+      let version = 1;
+      if (hoja) {
+        if (hoja.estado === "borrador" || hoja.estado === "en_revision") {
+          const d = await supabase.from("hojas_produccion").delete().eq("id", hoja.id);
+          if (d.error) throw d.error;
+          version = hoja.version;
+        } else {
+          version = hoja.version + 1;
+        }
+      }
+      const h = await supabase.from("hojas_produccion").insert({ semana_inicio: lunes, area: "eventos", version }).select("*").single();
+      if (h.error) throw h.error;
+      const filas: Record<string, unknown>[] = [];
+      for (const b of bloques) {
+        const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+        for (const s of b.servs) {
+          for (const l of ls) {
+            filas.push({
+              hoja_id: h.data.id, servicio_id: s.id, menu_linea_id: l.id, fecha: s.fecha, grupo: l.grupo,
+              producto: l.componente, unidad: l.unidad, pax: s.pax,
+              cantidad_calculada: calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor }),
+              orden: l.fila_plantilla ?? l.orden,
+            });
+          }
+        }
+      }
+      for (let i = 0; i < filas.length; i += 500) {
+        const r = await supabase.from("hoja_lineas").insert(filas.slice(i, i + 500));
+        if (r.error) throw r.error;
+      }
+      setMsg({ tipo: "ok", texto: `Borrador generado: ${bloques.length} hoja(s), ${filas.length} líneas calculadas.` });
+      await cargar();
+    } catch (e) {
+      setMsg({ tipo: "error", texto: "No se ha podido generar: " + ((e as { message?: string }).message ?? "") });
+    } finally { setOcupado(false); }
+  }
+
+  async function cambiarEstado(estado: string) {
+    if (!hoja) return;
+    setOcupado(true); setMsg(null);
+    try {
+      const cambios: Record<string, unknown> = { estado, updated_at: new Date().toISOString() };
+      if (estado === "aprobada") {
+        const u = await supabase.auth.getUser();
+        cambios.aprobado_por = u.data.user?.id ?? null;
+        cambios.aprobado_en = new Date().toISOString();
+      }
+      if (estado === "publicada") {
+        const nombres: string[] = [];
+        for (const b of bloques) {
+          const a = await archivoDe(b);
+          const sub = await supabase.storage.from("hojas").upload(`${hoja.id}/${a.nombre}`, a.datos, {
+            upsert: true, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          });
+          if (sub.error) throw sub.error;
+          nombres.push(a.nombre);
+        }
+        cambios.publicado_en = new Date().toISOString();
+        cambios.archivo_excel_path = `${hoja.id}/`;
+      }
+      const r = await supabase.from("hojas_produccion").update(cambios).eq("id", hoja.id);
+      if (r.error) throw r.error;
+      setMsg({ tipo: "ok", texto: `Hoja ${ESTADOS[estado].toLowerCase()}.` });
+      await cargar();
+    } catch (e) {
+      setMsg({ tipo: "error", texto: "No se ha podido cambiar el estado: " + ((e as { message?: string }).message ?? "") });
+    } finally { setOcupado(false); }
+  }
+
+  // ---- Excel
+  async function archivoDe(b: Bloque): Promise<{ nombre: string; datos: Uint8Array }> {
+    const p = await supabase.storage.from("plantillas").download(`eventos/${b.menu.id}.xlsx`);
+    if (p.error || !p.data) throw new Error(`Falta la plantilla Excel de "${b.menu.nombre}". Súbela abajo, en "Plantillas Excel".`);
+    const ls = lineas.filter((l) => l.menu_id === b.menu.id && l.fila_plantilla);
+    const lm: LineaMenu[] = ls.map((l) => ({
+      id: l.id, fila: l.fila_plantilla!, grupo: l.grupo, componente: l.componente, unidad: l.unidad,
+      cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor,
+    }));
+    const columnas: ColumnaServicio[] = b.servs.map((s) => {
+      const finales: Record<number, number> = {};
+      const calculadas: Record<number, number> = {};
+      for (const l of ls) {
+        const h = hlMap.get(`${s.id}|${l.id}`);
+        const cal = h?.cantidad_calculada ?? calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+        calculadas[l.fila_plantilla!] = cal;
+        finales[l.fila_plantilla!] = h?.cantidad_final ?? cal;
+      }
+      return { fecha: s.fecha, horaInicio: hh(s.hora_inicio), evento: s.ods?.nombre_reserva ?? s.funcion, pax: s.pax ?? 0, finales, calculadas };
+    });
+    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm });
+    const parte = b.partes > 1 ? ` parte ${b.parte}` : "";
+    return { nombre: nombreArchivo(`${b.menu.nombre} - semana ${lunes}${parte}`) + ".xlsx", datos };
+  }
+
+  async function bajar(b: Bloque) {
+    setMsg(null);
+    try { const a = await archivoDe(b); descargar(a.nombre, a.datos); }
+    catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
+  }
+
+  async function bajarPublicado(nombre: string) {
+    if (!hoja) return;
+    const r = await supabase.storage.from("hojas").createSignedUrl(`${hoja.id}/${nombre}`, 600, { download: nombre });
+    if (r.error || !r.data) setMsg({ tipo: "error", texto: "No se ha podido descargar el archivo." });
+    else window.open(r.data.signedUrl, "_blank");
+  }
+
+  async function subirPlantilla(m: Menu, f: File | undefined) {
+    if (!f) return;
+    setMsg(null);
+    const r = await supabase.storage.from("plantillas").upload(`eventos/${m.id}.xlsx`, f, {
+      upsert: true, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    if (r.error) setMsg({ tipo: "error", texto: "No se ha podido subir la plantilla: " + r.error.message });
+    else { setMsg({ tipo: "ok", texto: `Plantilla de "${m.nombre}" guardada.` }); setPlantillas((p) => new Set(p).add(m.id)); }
+  }
+
+  async function guardarCelda(h: HL, valor: number | null) {
+    const r = await supabase.from("hoja_lineas").update({ cantidad_final: valor }).eq("id", h.id);
+    if (r.error) setMsg({ tipo: "error", texto: "No se ha podido guardar el cambio." });
+    else setHls((x) => x.map((y) => (y.id === h.id ? { ...y, cantidad_final: valor } : y)));
+  }
+
+  const lunesSemana = (v: string) => v && setLunes(lunesDe(v));
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Hojas de producción · Eventos</h1>
+          <p className="mt-1 text-sm text-stone-500">Semana del {semanaTexto(lunes)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setLunes(sumarDias(lunes, -7))} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">← Anterior</button>
+          <input type="date" value={lunes} onChange={(e) => lunesSemana(e.target.value)} className="rounded-lg border border-stone-300 px-2 py-1.5 text-sm" />
+          <button onClick={() => setLunes(sumarDias(lunes, 7))} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Siguiente →</button>
+        </div>
+      </div>
+
+      {msg && (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${msg.tipo === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>{msg.texto}</p>
+      )}
+      {cargando && <p className="text-sm text-stone-500">Cargando…</p>}
+
+      {esAdmin && !cargando && (
+        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <h2 className="font-semibold">Servicios de Eventos de esta semana ({servs.length})</h2>
+          {servs.length === 0 ? (
+            <p className="text-sm text-stone-500">No hay servicios de Eventos guardados para esta semana. Sube las ODS en «Órdenes de servicio» y deja el área en Eventos.</p>
+          ) : (
+            <ul className="divide-y divide-stone-100 text-sm">
+              {servs.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <span>{s.fecha.slice(8)}/{s.fecha.slice(5, 7)} {hh(s.hora_inicio)} · {s.ods?.nombre_reserva ?? s.funcion} · {s.pax ?? "?"} pax</span>
+                  <span className={s.menu_id ? "text-stone-500" : "font-medium text-amber-700"}>
+                    {s.menu_id ? menus.find((m) => m.id === s.menu_id)?.nombre : "sin ficha de menú"}{s.estado === "TEN" ? " · TENTATIVO" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sinFicha.length > 0 && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {sinFicha.length} servicio(s) no entran en la hoja porque no tienen ficha de menú o PAX. Corrígelo en «Órdenes de servicio».
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button onClick={generar} disabled={ocupado || bloques.length === 0}
+              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-40">
+              {ocupado ? "Trabajando…" : hoja ? "Volver a calcular la hoja" : "Generar hoja de producción"}
+            </button>
+            {hoja && (hoja.estado === "aprobada" || hoja.estado === "publicada") && (
+              <span className="text-xs text-amber-700">Esta hoja ya está {ESTADOS[hoja.estado].toLowerCase()}: se creará una versión nueva ({hoja.version + 1}).</span>
+            )}
+          </div>
+        </section>
+      )}
+
+      {hoja && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
+            <div>
+              <p className="text-sm font-semibold">Hoja versión {hoja.version} · <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{ESTADOS[hoja.estado]}</span></p>
+              {huerfanas && <p className="mt-1 text-xs text-amber-700">Algún servicio de la hoja ya no existe (¿volviste a subir la ODS?). Vuelve a calcular la hoja.</p>}
+            </div>
+            {esAdmin && (
+              <div className="flex flex-wrap gap-2">
+                {hoja.estado === "borrador" && <button disabled={ocupado} onClick={() => cambiarEstado("en_revision")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Enviar a revisión</button>}
+                {hoja.estado === "en_revision" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="rounded-lg bg-stone-900 px-3 py-1.5 text-sm text-white hover:bg-stone-700">Aprobar</button>}
+                {hoja.estado === "aprobada" && <button disabled={ocupado} onClick={() => cambiarEstado("publicada")} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-600">Publicar para cocina</button>}
+                {(hoja.estado === "en_revision" || hoja.estado === "aprobada") && <button disabled={ocupado} onClick={() => cambiarEstado("borrador")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Volver a borrador</button>}
+                {hoja.estado === "publicada" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Retirar publicación</button>}
+              </div>
+            )}
+          </div>
+
+          {hoja.estado === "publicada" && archivos.length > 0 && (
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
+              <p className="mb-2 text-sm font-semibold">Excel para imprimir</p>
+              <ul className="flex flex-wrap gap-2">
+                {archivos.map((n) => (
+                  <li key={n}><button onClick={() => bajarPublicado(n)} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs hover:bg-stone-100">⬇ {n}</button></li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {bloques.map((b) => {
+            const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+            return (
+              <div key={`${b.menu.id}-${b.parte}`} className="rounded-2xl border border-stone-200 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+                  <h3 className="font-semibold">{b.menu.nombre}{b.partes > 1 ? ` · parte ${b.parte} de ${b.partes}` : ""}</h3>
+                  {esAdmin && (
+                    <button onClick={() => bajar(b)} className="rounded-lg border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100">⬇ Descargar Excel</button>
+                  )}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-stone-50 text-left text-xs text-stone-600">
+                        <th className="px-3 py-2">Grupo</th><th className="px-3 py-2">Producto</th><th className="px-3 py-2">Ud.</th>
+                        {b.servs.map((s) => (
+                          <th key={s.id} className="min-w-[7rem] px-3 py-2 text-right">
+                            {s.fecha.slice(8)}/{s.fecha.slice(5, 7)} {hh(s.hora_inicio)}<br />
+                            <span className="font-normal">{(s.ods?.nombre_reserva ?? s.funcion).slice(0, 22)} · {s.pax} pax</span>
+                          </th>
+                        ))}
+                        <th className="px-3 py-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ls.map((l, i) => {
+                        let total = 0;
+                        const celdas = b.servs.map((s) => {
+                          const h = hlMap.get(`${s.id}|${l.id}`);
+                          const cal = h?.cantidad_calculada ?? calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+                          const fin = h?.cantidad_final ?? cal;
+                          total += fin;
+                          return { s, h, cal, fin };
+                        });
+                        return (
+                          <tr key={l.id} className="border-t border-stone-100">
+                            <td className="px-3 py-1 text-xs text-stone-500">{i === 0 || ls[i - 1].grupo !== l.grupo ? l.grupo : ""}</td>
+                            <td className="px-3 py-1">{l.componente}</td>
+                            <td className="px-3 py-1 text-xs text-stone-500">{l.unidad}</td>
+                            {celdas.map(({ s, h, cal, fin }) => (
+                              <td key={s.id} className="px-3 py-1 text-right">
+                                {editable && h ? (
+                                  <input
+                                    key={`${h.id}-${fin}`} type="number" step="any" defaultValue={Math.round(fin * 100) / 100}
+                                    onBlur={(e) => {
+                                      const v = Number(e.target.value);
+                                      if (e.target.value === "" || Number.isNaN(v)) return;
+                                      const igual = Math.abs(v - cal) < 0.005;
+                                      if (igual && h.cantidad_final == null) return;
+                                      if (!igual && Math.abs(v - fin) < 0.005) return;
+                                      guardarCelda(h, igual ? null : v);
+                                    }}
+                                    className={`w-24 rounded border px-1 py-0.5 text-right ${h.cantidad_final != null ? "border-amber-400 bg-amber-50" : "border-stone-200"}`}
+                                  />
+                                ) : (
+                                  <span className={h?.cantidad_final != null ? "font-medium text-amber-700" : ""}>{fmt(fin)}</span>
+                                )}
+                              </td>
+                            ))}
+                            <td className="px-3 py-1 text-right font-medium">{fmt(total)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+          {editable && <p className="text-xs text-stone-500">Puedes corregir cualquier cantidad: se marca en naranja y se usa en el Excel. Si escribes de nuevo la cantidad calculada, vuelve a la normal.</p>}
+        </section>
+      )}
+
+      {!hoja && !esAdmin && !cargando && (
+        <p className="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-500">Todavía no hay una hoja de producción publicada para esta semana.</p>
+      )}
+
+      {esAdmin && (
+        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <h2 className="font-semibold">Plantillas Excel</h2>
+          <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
+          <ul className="divide-y divide-stone-100 text-sm">
+            {menus.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{m.nombre} <span className={plantillas.has(m.id) ? "text-emerald-700" : "text-amber-700"}>· {plantillas.has(m.id) ? "subida ✓" : "falta"}</span></span>
+                <label className="cursor-pointer rounded-lg border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100">
+                  {plantillas.has(m.id) ? "Reemplazar" : "Subir Excel"}
+                  <input type="file" accept=".xlsx" className="hidden" onChange={(e) => { subirPlantilla(m, e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
