@@ -108,7 +108,7 @@ export function prepararServicios(
       } else if (!menuId) {
         alertas.push(
           area === "coffees"
-            ? { severidad: "info", codigo: "coffee_pendiente", mensaje: "Coffee break: se calculará con las reglas de coffee break (siguiente paso)." }
+            ? { severidad: "info", codigo: "coffee_pendiente", mensaje: "Coffee break sin menú reconocido: elige su menú en la pestaña Coffee." }
             : { severidad: "aviso", codigo: "menu_sin_ficha", mensaje: `No hay ficha de producción para el menú "${b.menuTexto}".` },
         );
       }

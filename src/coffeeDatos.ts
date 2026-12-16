@@ -1,0 +1,179 @@
+// Lectura y escritura del módulo Coffee sobre las tablas que ya existen en Supabase.
+import { supabase } from "./supabase";
+import {
+  cantidadLinea, horasEn, sumarDias,
+  type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
+} from "./coffeeReglas";
+
+export interface Hoja { id: string; estado: string; version: number }
+export interface Reserva { id: string; nombre_reserva: string; documento_id: string | null; numero_contrato: string | null; notas_generales: string | null }
+export interface Menu { id: string; nombre: string }
+
+export interface Semana {
+  hoja: Hoja | null;
+  lineas: HojaLinea[];
+  servicios: Servicio[];
+  reservas: Reserva[];
+  recetas: Receta[];
+  ingredientes: Ingrediente[];
+  tareas: Tarea[];
+  menus: Menu[];
+  menuLineas: MenuLinea[];
+}
+
+type Respuesta = { data: unknown; error: { message: string } | null };
+function datos<T>(r: Respuesta): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+}
+
+export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Semana> {
+  const domingo = sumarDias(lunes, 6);
+  const [hojas, servicios, recetas, ingredientes, tareas] = await Promise.all([
+    supabase.from("hojas_produccion").select("id,estado,version").eq("area", "coffees").eq("semana_inicio", lunes)
+      .order("version", { ascending: false }).limit(1),
+    supabase.from("servicios").select("*").eq("area", "coffees").gte("fecha", lunes).lte("fecha", domingo)
+      .order("fecha").order("hora_inicio"),
+    supabase.from("recetas").select("*"),
+    supabase.from("receta_ingredientes").select("*").order("orden"),
+    supabase.from("receta_tareas").select("*").order("orden"),
+  ]);
+  const hoja = datos<Hoja[]>(hojas)[0] ?? null;
+  const listaServicios = datos<Servicio[]>(servicios);
+  const lineas = hoja
+    ? datos<HojaLinea[]>(await supabase.from("hoja_lineas").select("*").eq("hoja_id", hoja.id).order("orden"))
+    : [];
+  const idsOds = [...new Set(listaServicios.map((s) => s.ods_id))];
+  const reservas = idsOds.length
+    ? datos<Reserva[]>(await supabase.from("ods").select("id,nombre_reserva,documento_id,numero_contrato,notas_generales").in("id", idsOds))
+    : [];
+  // Las fichas de menú solo las puede leer el administrador (regla ya existente).
+  let menus: Menu[] = [];
+  let menuLineas: MenuLinea[] = [];
+  if (esAdmin) {
+    menus = datos<Menu[]>(await supabase.from("menus").select("id,nombre").eq("area", "coffees").eq("activo", true).order("nombre"));
+    if (menus.length)
+      menuLineas = datos<MenuLinea[]>(await supabase.from("menu_lineas").select("*").in("menu_id", menus.map((m) => m.id)).order("orden"));
+  }
+  return {
+    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas,
+    recetas: datos<Receta[]>(recetas),
+    ingredientes: datos<Ingrediente[]>(ingredientes),
+    tareas: datos<Tarea[]>(tareas),
+  };
+}
+
+export async function cargarMarcas(idsServicios: string[]): Promise<Marca[]> {
+  if (!idsServicios.length) return [];
+  return datos<Marca[]>(await supabase.from("produccion_tareas").select("servicio_id,tarea_id,hecha").in("servicio_id", idsServicios));
+}
+
+export interface MarcaProducto { hoja_linea_id: string; turno: string; hecho: boolean }
+
+export async function cargarMarcasProducto(idsLineas: string[]): Promise<MarcaProducto[]> {
+  if (!idsLineas.length) return [];
+  return datos<MarcaProducto[]>(await supabase.from("produccion_productos").select("hoja_linea_id,turno,hecho").in("hoja_linea_id", idsLineas));
+}
+
+export async function guardarMarcaProducto(m: MarcaProducto): Promise<void> {
+  datos(await supabase.from("produccion_productos").upsert(m, { onConflict: "hoja_linea_id,turno" }));
+}
+
+export async function guardarMarca(m: Marca): Promise<void> {
+  datos(await supabase.from("produccion_tareas").upsert(m, { onConflict: "servicio_id,tarea_id" }));
+}
+
+async function hojaDeLaSemana(lunes: string, actual: Hoja | null): Promise<Hoja> {
+  if (actual) return actual;
+  return datos<Hoja>(
+    await supabase.from("hojas_produccion").insert({ semana_inicio: lunes, area: "coffees" }).select("id,estado,version").single(),
+  );
+}
+
+/**
+ * Crea o pone al día las líneas de la hoja para los servicios indicados.
+ * Las líneas que ya existen se actualizan (conservan los ajustes manuales).
+ */
+export async function sincronizarHoja(lunes: string, semana: Semana, servicios: Servicio[]): Promise<void> {
+  const hoja = await hojaDeLaSemana(lunes, semana.hoja);
+  const actuales = datos<HojaLinea[]>(await supabase.from("hoja_lineas").select("*").eq("hoja_id", hoja.id));
+  // Líneas que quedaron sin servicio (p. ej. al volver a subir una ODS): se retiran.
+  const huerfanas = actuales.filter((l) => !l.servicio_id && l.menu_linea_id).map((l) => l.id);
+  if (huerfanas.length) datos(await supabase.from("hoja_lineas").delete().in("id", huerfanas));
+  const nuevas: Record<string, unknown>[] = [];
+  for (const s of servicios) {
+    const delServicio = actuales.filter((l) => l.servicio_id === s.id);
+    const plantilla = s.menu_id && s.pax ? semana.menuLineas.filter((l) => l.menu_id === s.menu_id) : [];
+    const usadas = new Set<string>();
+    for (const m of plantilla) {
+      const valores = {
+        fecha: s.fecha, grupo: m.grupo, producto: m.componente, unidad: m.unidad, pax: s.pax,
+        cantidad_calculada: cantidadLinea(s.pax!, m), orden: m.orden, receta_id: m.receta_id, notas: m.notas,
+      };
+      const existente = delServicio.find((l) => l.menu_linea_id === m.id);
+      if (existente) {
+        usadas.add(existente.id);
+        datos(await supabase.from("hoja_lineas").update(valores).eq("id", existente.id));
+      } else {
+        nuevas.push({ ...valores, hoja_id: hoja.id, servicio_id: s.id, menu_linea_id: m.id });
+      }
+    }
+    // Líneas generadas que ya no corresponden (p. ej. se cambió el menú).
+    const sobran = delServicio.filter((l) => l.menu_linea_id && !usadas.has(l.id)).map((l) => l.id);
+    if (sobran.length) datos(await supabase.from("hoja_lineas").delete().in("id", sobran));
+  }
+  if (nuevas.length) datos(await supabase.from("hoja_lineas").insert(nuevas));
+}
+
+export async function cambiarServicio(
+  lunes: string, semana: Semana, s: Servicio, cambios: Partial<Pick<Servicio, "pax" | "menu_id" | "repeticiones">>,
+): Promise<void> {
+  datos(await supabase.from("servicios").update(cambios).eq("id", s.id));
+  if (semana.hoja) await sincronizarHoja(lunes, semana, [{ ...s, ...cambios }]);
+}
+
+export interface EventoNuevo {
+  fecha: string; hora_inicio: string; hora_fin: string; nombre: string; sala: string; pax: number; menu_id: string; notas: string; repeticiones: string;
+}
+
+export async function crearEvento(lunes: string, semana: Semana, e: EventoNuevo): Promise<void> {
+  const reserva = datos<{ id: string }>(
+    await supabase.from("ods").insert({ nombre_reserva: e.nombre, fecha_llegada: e.fecha, fecha_salida: e.fecha }).select("id").single(),
+  );
+  const servicio = datos<Servicio>(
+    await supabase.from("servicios").insert({
+      ods_id: reserva.id, fecha: e.fecha, hora_inicio: e.hora_inicio || null, hora_fin: e.hora_fin || null,
+      funcion: "Coffee break", sala: e.sala || null, pax: e.pax, area: "coffees", area_confirmada: true,
+      menu_id: e.menu_id || null, notas: e.notas || null,
+      repeticiones: e.repeticiones.trim() ? horasEn(e.repeticiones) : null,
+    }).select("*").single(),
+  );
+  // Si la semana aún no tenía hoja, se genera entera.
+  await sincronizarHoja(lunes, semana, semana.hoja ? [servicio] : [...semana.servicios, servicio]);
+}
+
+export async function eliminarEventoManual(s: Servicio): Promise<void> {
+  datos(await supabase.from("hoja_lineas").delete().eq("servicio_id", s.id));
+  datos(await supabase.from("ods").delete().eq("id", s.ods_id)); // borra también el servicio y su checklist
+}
+
+export async function cambiarEstadoHoja(id: string, estado: "borrador" | "publicada"): Promise<void> {
+  datos(
+    await supabase.from("hojas_produccion")
+      .update({ estado, publicado_en: estado === "publicada" ? new Date().toISOString() : null })
+      .eq("id", id),
+  );
+}
+
+/** Avisa cuando otro dispositivo cambia algo. Devuelve la función para dejar de escuchar. */
+export function escucharCambios(alCambiarMarcas: () => void, alCambiarHoja: () => void): () => void {
+  const canal = supabase
+    .channel("coffee")
+    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_tareas" }, alCambiarMarcas)
+    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_productos" }, alCambiarMarcas)
+    .on("postgres_changes", { event: "*", schema: "public", table: "hoja_lineas" }, alCambiarHoja)
+    .subscribe();
+  return () => {
+    void supabase.removeChannel(canal);
+  };
+}
