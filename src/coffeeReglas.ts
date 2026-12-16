@@ -46,8 +46,14 @@ export function personasAProducir(pax: number, porcentaje: number): number {
   return Math.ceil(redondear(pax * factorTramo(pax, porcentaje), 6));
 }
 
-export function cantidadLinea(pax: number, l: Pick<MenuLinea, "cantidad_por_pax" | "porcentaje" | "divisor">): number {
-  return redondear((personasAProducir(pax, Number(l.porcentaje)) * Number(l.cantidad_por_pax)) / Number(l.divisor || 1));
+/** La fruta de temporada va siempre al 100 % de los asistentes, también con más de 200. */
+const RE_SIEMPRE_TODOS = /^fruta de temporada/i;
+
+export function cantidadLinea(
+  pax: number, l: Pick<MenuLinea, "cantidad_por_pax" | "porcentaje" | "divisor"> & { componente?: string },
+): number {
+  const personas = RE_SIEMPRE_TODOS.test(l.componente ?? "") ? pax : personasAProducir(pax, Number(l.porcentaje));
+  return redondear((personas * Number(l.cantidad_por_pax)) / Number(l.divisor || 1));
 }
 
 export const cantidadEfectiva = (l: HojaLinea): number => Number(l.cantidad_final ?? l.cantidad_calculada ?? 0);
