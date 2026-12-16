@@ -108,6 +108,17 @@ export default function CoffeeFicha({
           return (
             <section key={seccion} data-seccion={seccion} className="space-y-3">
               <h3 className="border-b-2 border-stone-900 pb-1 text-lg font-semibold">{TITULOS[seccion]}</h3>
+              {seccion === "base" && linea.unidad === "ud" && receta.porcion != null && ings.some((i) => i.por === "lote") && (
+                <p className="flex items-baseline justify-between gap-3 rounded-xl bg-stone-100 px-3 py-2">
+                  <span>
+                    Cantidad a producir
+                    <span className="block text-xs text-stone-500">{numero(Number(receta.porcion))} g por unidad</span>
+                  </span>
+                  <span className="shrink-0 text-2xl font-semibold tabular-nums">
+                    {numero(cantidad * Number(receta.porcion))} <span className="text-sm font-normal text-stone-500">g</span>
+                  </span>
+                </p>
+              )}
               {ings.length > 0 && (
                 <ul className="divide-y divide-stone-200">
                   {ings.map((i) => {
