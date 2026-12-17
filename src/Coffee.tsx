@@ -29,6 +29,9 @@ function leerTactil(): boolean {
   return window.matchMedia("(pointer: coarse) and (min-width: 1200px)").matches;
 }
 
+// Inventario aparcado por ahora: con true vuelven la pestaña y el descuento en Pedidos.
+const INVENTARIO: boolean = false;
+
 export default function Coffee() {
   const { perfil } = useAuth();
   const esAdmin = perfil?.rol === "admin";
@@ -36,7 +39,7 @@ export default function Coffee() {
   const lunes = lunesDe(params.get("semana") ?? hoyIso());
   const fichaId = params.get("ficha");
   const vistaUrl = params.get("vista");
-  const pestana = vistaUrl === "totales" ? "totales" : esAdmin && (vistaUrl === "pedidos" || vistaUrl === "inventario") ? vistaUrl : "coffee";
+  const pestana = vistaUrl === "totales" ? "totales" : esAdmin && (vistaUrl === "pedidos" || (INVENTARIO && vistaUrl === "inventario")) ? vistaUrl : "coffee";
   const enCoffee = pestana === "coffee";
 
   const [semana, setSemana] = useState<Semana | null>(null);
@@ -216,7 +219,7 @@ export default function Coffee() {
   const recetaAbierta = lineaAbierta ? semana?.recetas.find((r) => r.id === lineaAbierta.receta_id) : undefined;
   const abierta = !!(lineaAbierta && eventoAbierto && recetaAbierta);
 
-  const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes, semana.formatos, semana.existencias) : null;
+  const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes, semana.formatos, INVENTARIO ? semana.existencias : []) : null;
   const catalogo = semana ? catalogoPedido(semana.menuLineas, semana.ingredientes) : [];
   const sinSumar = vista?.eventos.filter((e) => !e.lineas.length).map((e) => "${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})") ?? [];
 
@@ -326,7 +329,7 @@ export default function Coffee() {
       </div>
 
       <nav className="flex gap-1 rounded-2xl bg-stone-200 p-1 print:hidden" aria-label="Vista">
-        {([["Coffee", "coffee"], ["Totales", "totales"], ...(esAdmin ? [["Pedidos", "pedidos"], ["Inventario", "inventario"]] : [])]).map(([texto, v]) => (
+        {([["Coffee", "coffee"], ["Totales", "totales"], ...(esAdmin ? [["Pedidos", "pedidos"]] : []), ...(esAdmin && INVENTARIO ? [["Inventario", "inventario"]] : [])]).map(([texto, v]) => (
           <button
             key={v} onClick={() => poner({ vista: v === "coffee" ? null : v, ficha: null }, true)} aria-pressed={pestana === v}
             className={`min-h-12 flex-1 rounded-xl text-xs font-semibold sm:text-sm ${pestana === v ? "bg-white text-stone-900 shadow" : "text-stone-600"}`}
@@ -386,7 +389,7 @@ export default function Coffee() {
       )}
       {pestana === "pedidos" && totales && (
         <CoffeePedidos
-          pedidos={totales.pedidos} porConfirmar={totales.porConfirmar} faltan={sinSumar} sinRecuento={totales.sinRecuento}
+          pedidos={totales.pedidos} porConfirmar={totales.porConfirmar} faltan={sinSumar} sinRecuento={INVENTARIO && totales.sinRecuento}
         />
       )}
       {pestana === "inventario" && semana && (
