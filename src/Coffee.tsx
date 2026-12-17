@@ -6,6 +6,7 @@ import CoffeeFicha from "./CoffeeFicha";
 import CoffeeTotales from "./CoffeeTotales";
 import CoffeePedidos from "./CoffeePedidos";
 import CoffeeInventario from "./CoffeeInventario";
+import { libroCoffee, type EventoExcel } from "./excelCoffee";
 import { catalogoPedido, claveStock, pedidoDe, recuentoReciente, totalesDeSemana } from "./totalesCoffee";
 import {
   cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, segunOrden, sumarDias, turnosDe, unidadTexto,
@@ -223,23 +224,21 @@ export default function Coffee() {
   const catalogo = semana ? catalogoPedido(semana.menuLineas, semana.ingredientes) : [];
   const sinSumar = vista?.eventos.filter((e) => !e.lineas.length).map((e) => "${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})") ?? [];
 
-  function descargarTotales() {
-    if (!totales) return;
-    const cabecera = ["Producto", "Unidad", ...totales.dias.map(fechaCorta), "Total"];
-    const filas: (string | number)[][] = [
-      [`Totales de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
-      ["Producto", "Unidad", ...totales.dias.map(fechaCorta), "Total"],
-      ...totales.grupos.flatMap((g) => [
-        [g.nombre],
-        ...g.filas.map((f) => [f.nombre, unidadTexto(f.unidad), ...totales.dias.map((d) => f.porDia[d] ?? ""), f.total]),
-      ]),
-    ];    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
-    a.download = `coffee-totales-${lunes}.csv`;
+  // Los Excel salen con el mismo diseño que la plantilla "Coffes".
+  const totalesExcel = () => ({
+    dias: Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i)),
+    filas: totales?.grupos.flatMap((g) => g.filas) ?? [],
+  });
+  function bajarExcel(nombre: string, datos: Uint8Array<ArrayBuffer>) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([datos], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    a.download = `${nombre} ${fechaCorta(lunes).replace(/\//g, "-")}.xlsx`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
-
+  function descargarTotales() {
+    if (totales) bajarExcel("Coffes totales semana", libroCoffee([], totalesExcel()));
+  }
   function descargarInventario() {
     if (!semana) return;
     const stock = new Map(semana.existencias.map((e) => [claveStock(e.producto, e.unidad), e]));
@@ -271,30 +270,14 @@ export default function Coffee() {
   }
 
   function descargar() {
-    // La fecha y los datos del evento van una sola vez, en su cabecera.
-    const filas: (string | number)[][] = [];
-    for (const e of visibles) {
-      if (!e.lineas.length) continue;
-      const turnos = turnosDe(e.s);
-      filas.push([[
-        fechaCorta(e.s.fecha),
-        `${hora(e.s.hora_inicio)}${e.s.hora_fin ? `–${hora(e.s.hora_fin)}` : ""}`,
-        e.nombre, e.s.sala, `${e.s.pax ?? "?"} pax`,
-        turnos.length > 1 && `Se sirve a las ${turnos.join(" y ")}`,
-      ].filter(Boolean).join(" · ")]);
-      const notas = [e.s.notas, e.s.intolerancias && `Intolerancias: ${e.s.intolerancias}`].filter(Boolean).join(" · ");
-      if (notas) filas.push([notas]);
-      filas.push(["Producto", "Cantidad", "Unidad", "Observaciones"]);
-      for (const l of e.lineas) filas.push([l.producto, cantidadEfectiva(l), unidadTexto(l.unidad), l.notas ?? ""]);
-      filas.push([]);
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
-    a.download = `coffee-semana-${lunes}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const eventos: EventoExcel[] = visibles.filter((e) => e.lineas.length).map((e) => ({
+      fecha: e.s.fecha, nombre: e.nombre, sala: e.s.sala ?? "", pax: e.s.pax,
+      inicio: hora(e.s.hora_inicio), fin: hora(e.s.hora_fin), turnos: turnosDe(e.s),
+      notas: [e.s.notas, e.s.intolerancias && `Intolerancias: ${e.s.intolerancias}`].filter(Boolean).join(" · "),
+      filas: e.lineas.map((l) => ({ producto: l.producto, cantidad: cantidadEfectiva(l), unidad: unidadTexto(l.unidad), notas: l.notas ?? "" })),
+    }));
+    if (eventos.length) bajarExcel("Coffes semana", libroCoffee(eventos, totalesExcel()));
   }
-
   return (
     <div
       className={`space-y-4 [font-family:Verdana,Geneva,Tahoma,sans-serif] [--ancho-ficha:min(32rem,56vw)] ${abierta ? "md:pr-[var(--ancho-ficha)] print:pr-0" : ""}`}
@@ -361,7 +344,7 @@ export default function Coffee() {
           )}
           {(semana.lineas.length > 0 || pestana === "inventario") && (
             <>
-              <button className={BOTON} onClick={pestana === "totales" ? descargarTotales : pestana === "pedidos" ? descargarPedido : pestana === "inventario" ? descargarInventario : descargar}>Descargar Excel (CSV)</button>
+              <button className={BOTON} onClick={pestana === "totales" ? descargarTotales : pestana === "pedidos" ? descargarPedido : pestana === "inventario" ? descargarInventario : descargar}>{pestana === "coffee" || pestana === "totales" ? "Descargar Excel" : "Descargar Excel (CSV)"}</button>
               <button className={BOTON} onClick={() => window.print()}>Imprimir</button>
             </>
           )}
