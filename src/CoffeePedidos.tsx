@@ -55,6 +55,9 @@ export default function CoffeePedidos({ pedidos, porConfirmar, faltan, sinRecuen
                         <>
                           <span className="text-xl font-semibold tabular-nums">{pedir.cuantos}</span>{" "}
                           <span className="text-sm text-stone-600">{pedir.envase}</span>
+                          {pedir.sobra > 0 && (
+                            <span className="block text-xs text-stone-500">sobran {numero(pedir.sobra)} {unidadTexto(p.unidad)}</span>
+                          )}
                         </>
                       ) : (
                         <span className="text-sm text-stone-500">por completar</span>

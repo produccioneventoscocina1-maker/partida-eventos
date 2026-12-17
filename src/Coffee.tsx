@@ -260,8 +260,8 @@ export default function Coffee() {
     if (!totales) return;
     const filas: (string | number)[][] = [
       [`Pedido de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
-      ["Producto", "Necesitas", "Unidad", "Pedir", "Presentación"],
-      ...totales.pedidos.map((p) => [p.nombre, p.total, unidadTexto(p.unidad), pedidoDe(p)?.cuantos ?? "", pedidoDe(p) ? pedidoDe(p)!.envase || "ya hay" : "por completar"]),
+      ["Producto", "Necesitas", "Unidad", "Pedir", "Presentación", "Sobran"],
+      ...totales.pedidos.map((p) => [p.nombre, p.total, unidadTexto(p.unidad), pedidoDe(p)?.cuantos ?? "", pedidoDe(p) ? pedidoDe(p)!.envase || "ya hay" : "por completar", pedidoDe(p)?.sobra || ""]),
     ];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));

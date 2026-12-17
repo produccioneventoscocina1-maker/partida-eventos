@@ -36,13 +36,13 @@ export function catalogoPedido(menuLineas: MenuLinea[], ingredientes: Ingredient
   return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
-/** Envases enteros que hay que pedir: "2 cajas", "9 litros", "1 saco". */
-export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string } | null {
+/** Envases enteros que hay que pedir ("2 cajas", "9 litros", "1 saco") y lo que sobra. */
+export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string; sobra: number } | null {
   const falta = redondear(p.total + p.minimo - p.hay);
-  if (falta <= 0) return { cuantos: 0, envase: "" };
+  if (falta <= 0) return { cuantos: 0, envase: "", sobra: 0 };
   if (!p.formato) return null;
   const cuantos = Math.ceil(redondear(falta / Number(p.formato.rinde)));
-  return { cuantos, envase: p.formato.presentacion + (cuantos === 1 ? "" : "s") };
+  return { cuantos, envase: p.formato.presentacion + (cuantos === 1 ? "" : "s"), sobra: redondear(cuantos * Number(p.formato.rinde) - falta) };
 }
 
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
