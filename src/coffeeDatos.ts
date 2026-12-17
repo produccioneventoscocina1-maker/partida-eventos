@@ -1,7 +1,7 @@
 // Lectura y escritura del módulo Coffee sobre las tablas que ya existen en Supabase.
 import { supabase } from "./supabase";
 import {
-  cantidadLinea, horasEn, sumarDias,
+  cantidadLinea, horasEn, segunOrden, sumarDias,
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
 
@@ -110,17 +110,32 @@ export async function sincronizarHoja(lunes: string, semana: Semana, servicios: 
     const delServicio = actuales.filter((l) => l.servicio_id === s.id);
     const plantilla = s.menu_id && s.pax ? semana.menuLineas.filter((l) => l.menu_id === s.menu_id) : [];
     const usadas = new Set<string>();
+    const platos = semana.platos.filter((p) => p.servicio_id === s.id).map((p) => p.descripcion);
     for (const m of plantilla) {
-      const valores = {
-        fecha: s.fecha, grupo: m.grupo, producto: m.componente, unidad: m.unidad, pax: s.pax,
-        cantidad_calculada: cantidadLinea(s.pax!, m), orden: m.orden, receta_id: m.receta_id, notas: m.notas,
-      };
-      const existente = delServicio.find((l) => l.menu_linea_id === m.id);
-      if (existente) {
-        usadas.add(existente.id);
-        datos(await supabase.from("hoja_lineas").update(valores).eq("id", existente.id));
-      } else {
-        nuevas.push({ ...valores, hoja_id: hoja.id, servicio_id: s.id, menu_linea_id: m.id });
+      const cantidad = cantidadLinea(s.pax!, m);
+      const comun = { fecha: s.fecha, grupo: m.grupo, pax: s.pax };
+      const filas = [{
+        ...comun, producto: m.componente, unidad: m.unidad, cantidad_calculada: cantidad,
+        orden: m.orden, receta_id: m.receta_id, notas: m.notas,
+      }];
+      // El topping que nombra la orden sale como fila propia, debajo de su preparación.
+      const receta = semana.recetas.find((r) => r.id === m.receta_id);
+      const adornos = receta
+        ? segunOrden(receta, platos, semana.ingredientes, []).ingredientes.filter((i) => i.seccion === "acabado")
+        : [];
+      adornos.forEach((a, n) => filas.push({
+        ...comun, producto: a.nombre, unidad: a.unidad as HojaLinea["unidad"], cantidad_calculada: cantidad * Number(a.cantidad),
+        orden: m.orden + n + 1, receta_id: null, notas: null,
+      }));
+      for (const valores of filas) {
+        const existente = delServicio.find((l) => l.menu_linea_id === m.id && !usadas.has(l.id)
+          && (valores.receta_id === m.receta_id ? l.receta_id === m.receta_id : l.producto === valores.producto));
+        if (existente) {
+          usadas.add(existente.id);
+          datos(await supabase.from("hoja_lineas").update(valores).eq("id", existente.id));
+        } else {
+          nuevas.push({ ...valores, hoja_id: hoja.id, servicio_id: s.id, menu_linea_id: m.id });
+        }
       }
     }
     // Líneas generadas que ya no corresponden (p. ej. se cambió el menú).

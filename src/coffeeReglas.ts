@@ -46,14 +46,8 @@ export function personasAProducir(pax: number, porcentaje: number): number {
   return Math.ceil(redondear(pax * factorTramo(pax, porcentaje), 6));
 }
 
-/** La fruta de temporada va siempre al 100 % de los asistentes, también con más de 200. */
-const RE_SIEMPRE_TODOS = /^fruta de temporada/i;
-
-export function cantidadLinea(
-  pax: number, l: Pick<MenuLinea, "cantidad_por_pax" | "porcentaje" | "divisor"> & { componente?: string },
-): number {
-  const personas = RE_SIEMPRE_TODOS.test(l.componente ?? "") ? pax : personasAProducir(pax, Number(l.porcentaje));
-  return redondear((personas * Number(l.cantidad_por_pax)) / Number(l.divisor || 1));
+export function cantidadLinea(pax: number, l: Pick<MenuLinea, "cantidad_por_pax" | "porcentaje" | "divisor">): number {
+  return redondear((personasAProducir(pax, Number(l.porcentaje)) * Number(l.cantidad_por_pax)) / Number(l.divisor || 1));
 }
 
 export const cantidadEfectiva = (l: HojaLinea): number => Number(l.cantidad_final ?? l.cantidad_calculada ?? 0);
@@ -67,7 +61,7 @@ const claves = (nombre: string) => sinTildes(nombre).split(/[^a-z0-9]+/)
 /**
  * De la ficha, deja solo la decoración que pide la orden de servicio en el plato de esa preparación
  * ("Vasito de chía con frutos rojos" -> solo frutos rojos). La elaboración base no cambia.
- * Si la orden no tiene ese plato (evento a mano), se muestra todo y se avisa.
+ * Si la orden no nombra ninguna, no se muestra ninguna.
  */
 export function segunOrden(receta: Receta, platos: string[], ingredientes: Ingrediente[], tareas: Tarea[]) {
   const propios = ingredientes.filter((i) => i.receta_id === receta.id);
@@ -78,8 +72,6 @@ export function segunOrden(receta: Receta, platos: string[], ingredientes: Ingre
 
   const clave = claves(receta.nombre).pop() ?? "";
   const delPlato = platos.map(sinTildes).filter((p) => p.includes(clave));
-  if (!delPlato.length) return { ...todo, aviso: "No consta lo que pide la orden: revisa qué decoración lleva." };
-
   const nombrado = (texto: string, i: Ingrediente) => claves(i.nombre).every((c) => texto.includes(c));
   const pedidos = adornos.filter((i) => delPlato.some((p) => nombrado(p, i)));
   const fuera = adornos.filter((i) => !pedidos.includes(i));
