@@ -274,7 +274,7 @@ export default function Coffee() {
       fecha: e.s.fecha, nombre: e.nombre, sala: e.s.sala ?? "", pax: e.s.pax,
       inicio: hora(e.s.hora_inicio), fin: hora(e.s.hora_fin), turnos: turnosDe(e.s),
       notas: [e.s.notas, e.s.intolerancias && `Intolerancias: ${e.s.intolerancias}`].filter(Boolean).join(" · "),
-      filas: e.lineas.map((l) => ({ producto: l.producto, cantidad: cantidadEfectiva(l), unidad: unidadTexto(l.unidad), notas: l.notas ?? "" })),
+      filas: e.lineas.map((l) => ({ producto: l.producto, cantidad: cantidadEfectiva(l), unidad: unidadTexto(l.unidad) })),
     }));
     if (eventos.length) bajarExcel("Coffes semana", libroCoffee(eventos, totalesExcel()));
   }

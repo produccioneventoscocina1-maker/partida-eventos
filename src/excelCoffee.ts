@@ -10,7 +10,7 @@ export interface EventoExcel {
   fin: string;
   turnos: string[]; // horas a las que se sirve
   notas: string;
-  filas: { producto: string; cantidad: number; unidad: string; notas?: string }[];
+  filas: { producto: string; cantidad: number; unidad: string }[];
 }
 export interface TotalesExcel {
   dias: string[]; // los 7 días de la semana
@@ -83,8 +83,7 @@ function hojaEventos(eventos: EventoExcel[]): string {
     const veces = ["", "", "dos", "tres", "cuatro", "cinco"][e.turnos.length] ?? String(e.turnos.length);
     e.filas.forEach((f, i) => {
       const celdas: Celda[] = [[1, E.normal, f.producto], [2, E.cantidad, f.cantidad], [3, E.normal, f.unidad], [4, E.casilla]];
-      const aviso = [i === 0 && e.turnos.length > 1 && `Tiene ${veces} repeticiones (${e.turnos.join(" y ")})`, f.notas].filter(Boolean).join(" · ");
-      if (aviso) celdas.push([5, E.aviso, aviso]);
+      if (i === 0 && e.turnos.length > 1) celdas.push([5, E.aviso, `Tiene ${veces} repeticiones (${e.turnos.join(" y ")})`]);
       poner(celdas);
     });
     poner([]);
