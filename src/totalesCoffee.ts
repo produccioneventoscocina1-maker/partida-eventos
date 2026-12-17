@@ -22,6 +22,9 @@ const GRUPOS: [string, RegExp | null][] = [
 ];
 const ORDEN = ["Panes", "Jamón, tortilla y rellenos", "Dulces y bollería", "Vasitos y fruta", "Salsas y cremas"];
 
+/** La fruta se compra: no entra en los totales. Sus gramos se consultan en la ficha, desde la hoja. */
+const SE_COMPRA = /^fruta( de temporada)?$/i;
+
 const redondear = (n: number) => Math.round(n * 1000) / 1000;
 
 function sumar(mapa: Map<string, FilaTotal>, nombre: string, unidad: Unidad, fecha: string, cantidad: number) {
@@ -42,11 +45,12 @@ export function totalesDeSemana(lineas: HojaLinea[], servicios: Servicio[], rece
   for (const l of [...lineas].sort((a, b) => a.orden - b.orden)) {
     const s = l.servicio_id ? porServicio.get(l.servicio_id) : undefined;
     if (!s) continue;
+    const receta = recetas.find((r) => r.id === l.receta_id);
+    if (SE_COMPRA.test(l.producto) || SE_COMPRA.test(receta?.nombre ?? "")) continue;
     const cantidad = cantidadEfectiva(l);
     dias.add(s.fecha);
     sumar(productos, l.producto, l.unidad, s.fecha, cantidad);
 
-    const receta = recetas.find((r) => r.id === l.receta_id);
     if (!receta) continue;
     // Los adornos ya salen como fila propia en la hoja: aquí solo la elaboración base.
     for (const i of ingredientes.filter((x) => x.receta_id === receta.id && x.seccion === "base")) {

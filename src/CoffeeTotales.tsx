@@ -12,6 +12,7 @@ interface Props {
   porConfirmar: string[];
   faltan: string[]; // eventos que todavía no están sumados
   repetidos: string[]; // eventos que se sirven más de una vez
+  esAdmin: boolean; // lo de pedir es solo para administradores
 }
 
 function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
@@ -55,7 +56,7 @@ function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
   );
 }
 
-export default function CoffeeTotales({ dias, grupos, pedir, porConfirmar, faltan, repetidos }: Props) {
+export default function CoffeeTotales({ dias, grupos, pedir, porConfirmar, faltan, repetidos, esAdmin }: Props) {
   return (
     <div className="space-y-4">
       {faltan.length > 0 && (
@@ -75,7 +76,7 @@ export default function CoffeeTotales({ dias, grupos, pedir, porConfirmar, falta
       ) : (
         <>
           <Tabla dias={dias} grupos={grupos} />
-          {pedir.length > 0 && (
+          {esAdmin && pedir.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-lg font-semibold">Ingredientes para pedir</h2>
               <p className="text-sm text-stone-500">

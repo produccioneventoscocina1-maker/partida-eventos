@@ -225,7 +225,7 @@ export default function Coffee() {
       cabecera,
       ...totales.grupos.flatMap((g) => [[g.nombre], ...g.filas.map(fila)]),
     ];
-    if (totales.pedir.length) filas.push([], ["Ingredientes para pedir (cantidades limpias)"], cabecera, ...totales.pedir.map(fila));
+    if (esAdmin && totales.pedir.length) filas.push([], ["Ingredientes para pedir (cantidades limpias)"], cabecera, ...totales.pedir.map(fila));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
     a.download = `coffee-totales-${lunes}.csv`;
@@ -347,6 +347,7 @@ export default function Coffee() {
       {verTotales && vista && totales && (
         <CoffeeTotales
           {...totales}
+          esAdmin={esAdmin}
           faltan={vista.eventos.filter((e) => !e.lineas.length).map(eventoCorto)}
           repetidos={vista.eventos.filter((e) => e.lineas.length && turnosDe(e.s).length > 1).map(eventoCorto)}
         />
