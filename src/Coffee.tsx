@@ -13,8 +13,8 @@ import {
   type HojaLinea, type Marca, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import {
-  cambiarEstadoHoja, cambiarServicio, cargarMarcas, cargarMarcasProducto, cargarSemana, crearEvento, eliminarEventoManual,
-  escucharCambios, guardarExistencia, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
+  cambiarEstadoHoja, cambiarServicio, cargarMarcas, cargarMarcasProducto, cargarSemanaAlDia, crearEvento, eliminarEventoManual,
+  escucharCambios, semanasConCoffee, guardarExistencia, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
 } from "./coffeeDatos";
 import { Cabecera, Icono } from "./ui";
 
@@ -50,6 +50,7 @@ export default function Coffee() {
   const [ocupado, setOcupado] = useState(false);
   const [dia, setDia] = useState("");
   const [nuevo, setNuevo] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState("");
   const [verPendientes, setVerPendientes] = useState(false);
   const [tactil, setTactil] = useState(leerTactil);
   const enVuelo = useRef(new Map<string, boolean>()); // marcas que aún se están guardando
@@ -77,7 +78,7 @@ export default function Coffee() {
   const cargar = useCallback(async () => {
     const n = ++peticion.current;
     try {
-      const s = await cargarSemana(lunes, esAdmin);
+      const s = await cargarSemanaAlDia(lunes, esAdmin);
       const marcas = await Promise.all([cargarMarcas(s.servicios.map((x) => x.id)), cargarMarcasProducto(s.lineas.map((x) => x.id))]);
       if (n !== peticion.current) return; // ya se pidió otra semana
       serviciosRef.current = s.servicios.map((x) => x.id);
@@ -339,7 +340,7 @@ export default function Coffee() {
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {esAdmin && (
               <>
-                <button className={BOTON} aria-expanded={nuevo} onClick={() => setNuevo((v) => !v)}>+ Añadir evento</button>
+                <button className={BOTON} aria-expanded={nuevo} onClick={() => setNuevo((v) => !v)}>+ Evento sin orden</button>
                 {semana.servicios.length > 0 && (
                   <button className={`${BOTON} ${semana.hoja ? "" : "btn-primario"}`} disabled={ocupado} onClick={() => hacer(() => sincronizarHoja(lunes, semana, semana.servicios))}>
                     <Icono nombre="actualizar" className="h-4 w-4" />
@@ -448,11 +449,9 @@ export default function Coffee() {
         </section>
       )}
       {vista && vista.eventos.length === 0 && (
-        <p className="vacio">
-          {esAdmin
-            ? "No hay coffees esta semana. Sube una ODS o usa «Añadir evento»."
-            : "No hay ninguna hoja de coffee publicada para esta semana."}
-        </p>
+        esAdmin
+          ? <SemanaVacia lunes={lunes} alElegir={(l) => poner({ semana: l, ficha: null })} />
+          : <p className="vacio">No hay ninguna hoja de coffee publicada para esta semana.</p>
       )}
 
       {enCoffee && visibles.map(({ s, lineas, nombre, manual }) => (
@@ -468,10 +467,19 @@ export default function Coffee() {
               {turnosDe(s).length > 1 && (
                 <span className="chip chip-cobre !whitespace-normal"><Icono nombre="reloj" className="h-3.5 w-3.5" />Se sirve a las {turnosDe(s).join(" · ")}</span>
               )}
+              {semana?.menus.filter((m) => m.id === s.menu_id).map((m) => <span key={m.id} className="chip chip-ok !whitespace-normal">{m.nombre}</span>)}
+              {esAdmin && s.menu_id && (
+                <button
+                  onClick={() => setCorrigiendo((v) => (v === s.id ? "" : s.id))} aria-expanded={corrigiendo === s.id}
+                  className="btn btn-sm ml-auto print:hidden"
+                >
+                  {corrigiendo === s.id ? "Cerrar" : "Corregir"}
+                </button>
+              )}
             </p>
           </header>
 
-          {esAdmin && semana && (
+          {esAdmin && semana && (!s.menu_id || corrigiendo === s.id) && (
             <div className="flex flex-wrap items-end gap-3 border-b border-stone-200 bg-stone-50 px-4 py-2.5 print:hidden">
               <label className="etiqueta">
                 Asistentes
@@ -605,6 +613,30 @@ export default function Coffee() {
   );
 }
 
+function SemanaVacia({ lunes, alElegir }: { lunes: string; alElegir: (lunes: string) => void }) {
+  const [semanas, setSemanas] = useState<{ lunes: string; cuantos: number }[]>([]);
+  useEffect(() => {
+    semanasConCoffee().then((s) => setSemanas(s.filter((x) => x.lunes !== lunes).slice(0, 6))).catch(() => {});
+  }, [lunes]);
+  return (
+    <div className="vacio space-y-3 print:hidden">
+      <p>Esta semana no hay coffees. Los de las órdenes de servicio que subas aparecen aquí solos.</p>
+      {semanas.length > 0 && (
+        <>
+          <p className="font-bold text-stone-700">Tienes coffees en:</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {semanas.map((s) => (
+              <button key={s.lunes} onClick={() => alElegir(s.lunes)} className="btn">
+                {fechaCorta(s.lunes)} al {fechaCorta(sumarDias(s.lunes, 6))} · {s.cuantos}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function NuevoEvento({
   lunes, menus, ocupado, alGuardar,
 }: { lunes: string; menus: Semana["menus"]; ocupado: boolean; alGuardar: (e: EventoNuevo) => void }) {
@@ -620,7 +652,7 @@ function NuevoEvento({
   };
   return (
     <form onSubmit={enviar} className="tarjeta print:hidden">
-      <div className="tarjeta-titulo"><h2>Nuevo evento</h2></div>
+      <div className="tarjeta-titulo"><h2>Evento sin orden de servicio</h2></div>
       <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="etiqueta">Cliente o evento<input required className="campo" value={f.nombre} onChange={(e) => poner("nombre", e.target.value)} /></label>
         <label className="etiqueta">Salón<input className="campo" value={f.sala} onChange={(e) => poner("sala", e.target.value)} /></label>

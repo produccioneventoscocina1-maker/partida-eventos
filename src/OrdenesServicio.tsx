@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { Link } from "react-router-dom";
+import { fechaCorta, lunesDe } from "./coffeeReglas";
 import { supabase } from "./supabase";
 import { parsearOds, type OdsParseada } from "./ods";
 import { lineasDePdf } from "./pdfTexto";
@@ -261,6 +263,13 @@ export default function OrdenesServicio() {
 
           {c.mensaje && (
             <p className={`text-sm ${c.estado === "error" ? "text-red-700" : "text-emerald-700"}`}>{c.mensaje}</p>
+          )}
+          {c.estado === "guardada" && (
+            <p className="flex flex-wrap gap-2">
+              {[...new Set(c.servicios.filter((s) => s.area === "coffees").map((s) => lunesDe(s.fecha)))].map((l) => (
+                <Link key={l} to={`/coffee?semana=${l}`} className="btn btn-primario">Ver sus coffees · semana del {fechaCorta(l)}</Link>
+              ))}
+            </p>
           )}
           {c.ods.avisos.map((a, i) => (
             <p key={i} className="aviso aviso-alerta">{a}</p>

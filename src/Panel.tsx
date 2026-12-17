@@ -147,8 +147,6 @@ export default function Panel() {
   }, [esAdmin]);
 
   const hoy = hoyIso();
-  const h = new Date().getHours();
-  const saludo = h < 13 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
   const lunes = datos?.lunes ?? lunesDe(hoy);
   const esEstaSemana = lunes === lunesDe(hoy);
   const servicios = datos?.servicios ?? [];
@@ -163,7 +161,7 @@ export default function Panel() {
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full border-[28px] border-white/5" />
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cobre-300">{fechaLarga(hoy)}</p>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-4xl">
-          {saludo}, {perfil?.nombre ?? perfil?.email}
+          Hoy en cocina
         </h1>
         <p className="mt-2 text-sm text-bosque-200">
           {esAdmin ? "Tu cocina de eventos, de un vistazo." : "Consulta las hojas publicadas y las fichas técnicas."}

@@ -1,7 +1,7 @@
 // Lectura y escritura del módulo Coffee sobre las tablas que ya existen en Supabase.
 import { supabase } from "./supabase";
 import {
-  cantidadLinea, horasEn, segunOrden, sumarDias,
+  cantidadLinea, horasEn, lunesDe, segunOrden, sumarDias,
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import type { Existencia, Formato } from "./totalesCoffee";
@@ -74,6 +74,36 @@ export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Sem
   };
 }
 
+let cola: Promise<unknown> = Promise.resolve();
+
+/**
+ * Carga la semana y, para el administrador, calcula sola las cantidades de los coffees que aún no las
+ * tienen: lo que ya viene en la orden de servicio no hay que volver a meterlo. Se hace de una en una
+ * para no crear líneas repetidas si llegan dos cargas seguidas.
+ */
+export function cargarSemanaAlDia(lunes: string, esAdmin: boolean): Promise<Semana> {
+  const turno = cola.then(async () => {
+    const s = await cargarSemana(lunes, esAdmin);
+    const faltan = !esAdmin ? [] : s.servicios.filter((x) => x.pax
+      && s.menuLineas.some((m) => m.menu_id === x.menu_id)
+      && !s.lineas.some((l) => l.servicio_id === x.id));
+    if (!faltan.length) return s;
+    await sincronizarHoja(lunes, s, faltan);
+    return cargarSemana(lunes, esAdmin);
+  });
+  cola = turno.catch(() => {});
+  return turno;
+}
+
+/** Semanas que tienen algún coffee, con cuántos, de la más reciente a la más antigua. */
+export async function semanasConCoffee(): Promise<{ lunes: string; cuantos: number }[]> {
+  const filas = datos<{ fecha: string }[]>(
+    await supabase.from("servicios").select("fecha").eq("area", "coffees").order("fecha", { ascending: false }).limit(200),
+  );
+  const cuenta = new Map<string, number>();
+  for (const f of filas) cuenta.set(lunesDe(f.fecha), (cuenta.get(lunesDe(f.fecha)) ?? 0) + 1);
+  return [...cuenta].map(([lunes, cuantos]) => ({ lunes, cuantos }));
+}
 /** Guarda solo lo que cambia (lo que hay o el mínimo), sin pisar el resto de la fila. */
 export async function guardarExistencia(cambio: Partial<Existencia> & { producto: string; unidad: string }): Promise<void> {
   datos(await supabase.from("inventario_coffee").upsert(cambio, { onConflict: "producto,unidad" }));
