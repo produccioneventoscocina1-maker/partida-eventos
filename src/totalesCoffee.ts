@@ -1,4 +1,4 @@
-// Totales de la semana: lo que hay que tener por día y en total, y lo que sale de las recetas para pedirlo.
+// Totales de la semana (producción, por día) y pedido (lo que hay que comprar, en cajas).
 import {
   cantidadEfectiva, cantidadIngrediente,
   type HojaLinea, type Ingrediente, type Receta, type Servicio, type Unidad,
@@ -11,6 +11,15 @@ export interface FilaTotal {
   total: number;
 }
 export interface Grupo { nombre: string; filas: FilaTotal[] }
+/** Cuánto rinde una caja de un producto (tabla formatos_compra). El producto se guarda en minúsculas. */
+export interface Formato { producto: string; rinde: number; trae: string | null }
+export interface LineaPedido extends FilaTotal { formato?: Formato }
+
+export function cajasDe(p: LineaPedido): { cajas: number; sobra: number } | null {
+  if (!p.formato) return null;
+  const cajas = Math.ceil(redondear(p.total / Number(p.formato.rinde)));
+  return { cajas, sobra: redondear(cajas * Number(p.formato.rinde) - p.total) };
+}
 
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
 const GRUPOS: [string, RegExp | null][] = [
@@ -22,7 +31,7 @@ const GRUPOS: [string, RegExp | null][] = [
 ];
 const ORDEN = ["Panes", "Rellenos", "Dulces y bollería", "Vasitos", "Salsas y cremas"];
 
-/** La fruta se compra: no entra en los totales. Sus gramos se consultan en la ficha, desde la hoja. */
+/** La fruta se compra: no entra en los totales de producción, solo en el pedido. */
 const SE_COMPRA = /^fruta( de temporada)?$/i;
 
 const redondear = (n: number) => Math.round(n * 1000) / 1000;
@@ -35,7 +44,9 @@ function sumar(mapa: Map<string, FilaTotal>, nombre: string, unidad: Unidad, fec
   mapa.set(k, fila);
 }
 
-export function totalesDeSemana(lineas: HojaLinea[], servicios: Servicio[], recetas: Receta[], ingredientes: Ingrediente[]) {
+export function totalesDeSemana(
+  lineas: HojaLinea[], servicios: Servicio[], recetas: Receta[], ingredientes: Ingrediente[], formatos: Formato[] = [],
+) {
   const porServicio = new Map(servicios.map((s) => [s.id, s]));
   const productos = new Map<string, FilaTotal>();
   const pedir = new Map<string, FilaTotal>();
@@ -46,14 +57,20 @@ export function totalesDeSemana(lineas: HojaLinea[], servicios: Servicio[], rece
     const s = l.servicio_id ? porServicio.get(l.servicio_id) : undefined;
     if (!s) continue;
     const receta = recetas.find((r) => r.id === l.receta_id);
-    if (SE_COMPRA.test(l.producto) || SE_COMPRA.test(receta?.nombre ?? "")) continue;
     const cantidad = cantidadEfectiva(l);
-    dias.add(s.fecha);
-    sumar(productos, l.producto, l.unidad, s.fecha, cantidad);
+    if (!SE_COMPRA.test(l.producto) && !SE_COMPRA.test(receta?.nombre ?? "")) {
+      dias.add(s.fecha);
+      sumar(productos, l.producto, l.unidad, s.fecha, cantidad);
+    }
 
-    if (!receta) continue;
-    // Los adornos ya salen como fila propia en la hoja: aquí solo la elaboración base.
-    for (const i of ingredientes.filter((x) => x.receta_id === receta.id && x.seccion === "base")) {
+    // Lo que se hace en casa se pide por sus ingredientes; lo demás, tal cual.
+    // (Los adornos ya salen como fila propia en la hoja: aquí solo la elaboración base.)
+    const base = receta ? ingredientes.filter((x) => x.receta_id === receta.id && x.seccion === "base") : [];
+    if (!receta || !base.length) {
+      sumar(pedir, l.producto, l.unidad, s.fecha, cantidad);
+      continue;
+    }
+    for (const i of base) {
       const q = cantidadIngrediente(i, receta, cantidad, l.unidad);
       if (q != null) sumar(pedir, i.nombre, i.unidad as Unidad, s.fecha, q);
     }
@@ -71,5 +88,9 @@ export function totalesDeSemana(lineas: HojaLinea[], servicios: Servicio[], rece
   const grupos: Grupo[] = ORDEN
     .map((nombre) => ({ nombre, filas: [...productos.values()].filter((f) => grupoDe(f.nombre) === nombre) }))
     .filter((g) => g.filas.length);
-  return { dias: [...dias].sort(), grupos, pedir: [...pedir.values()], porConfirmar: [...avisos] };
+    // Primero lo que ya se sabe pedir en cajas.
+  const pedidos: LineaPedido[] = [...pedir.values()]
+    .map((f) => ({ ...f, formato: formatos.find((x) => x.producto === f.nombre.toLowerCase()) }))
+    .sort((a, b) => Number(!a.formato) - Number(!b.formato));
+  return { dias: [...dias].sort(), grupos, pedidos, porConfirmar: [...avisos] };
 }

@@ -1,6 +1,6 @@
 // Pestaña "Totales": una tabla por día y semana, sacada de las hojas. No hay que escribir nada.
 import { fechaCorta, numero, unidadTexto } from "./coffeeReglas";
-import type { FilaTotal, Grupo } from "./totalesCoffee";
+import type { Grupo } from "./totalesCoffee";
 
 const diaCorto = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" });
@@ -8,11 +8,8 @@ const diaCorto = (iso: string) =>
 interface Props {
   dias: string[];
   grupos: Grupo[];
-  pedir: FilaTotal[];
-  porConfirmar: string[];
   faltan: string[]; // eventos que todavía no están sumados
   repetidos: string[]; // eventos que se sirven más de una vez
-  esAdmin: boolean; // lo de pedir es solo para administradores
 }
 
 function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
@@ -58,7 +55,7 @@ function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
   );
 }
 
-export default function CoffeeTotales({ dias, grupos, pedir, porConfirmar, faltan, repetidos, esAdmin }: Props) {
+export default function CoffeeTotales({ dias, grupos, faltan, repetidos }: Props) {
   return (
     <div className="space-y-4">
       {faltan.length > 0 && (
@@ -76,19 +73,7 @@ export default function CoffeeTotales({ dias, grupos, pedir, porConfirmar, falta
           Todavía no hay cantidades esta semana.
         </p>
       ) : (
-        <>
-          <Tabla dias={dias} grupos={grupos} />
-          {esAdmin && pedir.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Ingredientes para pedir</h2>
-              <p className="text-sm text-stone-500">
-                Salen de las recetas. Son cantidades limpias: no incluyen lo que se pierde al pelar o cortar.
-                {porConfirmar.length > 0 && ` Receta por confirmar: ${porConfirmar.join(", ")}.`}
-              </p>
-              <Tabla dias={dias} grupos={[{ nombre: "De las recetas", filas: pedir }]} />
-            </section>
-          )}
-        </>
+        <Tabla dias={dias} grupos={grupos} />
       )}
     </div>
   );

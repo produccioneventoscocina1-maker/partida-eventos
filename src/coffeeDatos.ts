@@ -4,6 +4,7 @@ import {
   cantidadLinea, horasEn, segunOrden, sumarDias,
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
+import type { Formato } from "./totalesCoffee";
 
 export interface Hoja { id: string; estado: string; version: number }
 export interface Reserva { id: string; nombre_reserva: string; documento_id: string | null; numero_contrato: string | null; notas_generales: string | null }
@@ -20,6 +21,7 @@ export interface Semana {
   menus: Menu[];
   menuLineas: MenuLinea[];
   platos: { servicio_id: string; descripcion: string }[];
+  formatos: Formato[];
 }
 
 type Respuesta = { data: unknown; error: { message: string } | null };
@@ -60,12 +62,21 @@ export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Sem
   const platos = idsServicios.length
     ? datos<Semana["platos"]>(await supabase.from("servicio_lineas").select("servicio_id,descripcion").in("servicio_id", idsServicios).order("orden"))
     : [];
+  // Cajas de compra: solo las lee el administrador.
+  const formatos = esAdmin ? datos<Formato[]>(await supabase.from("formatos_compra").select("producto,rinde,trae")) : [];
   return {
-    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas, platos,
+    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas, platos, formatos,
     recetas: datos<Receta[]>(recetas),
     ingredientes: datos<Ingrediente[]>(ingredientes),
     tareas: datos<Tarea[]>(tareas),
   };
+}
+
+/** Guarda (o borra, con null) cuánto rinde una caja. Si cambia la cifra, el "la caja trae" deja de valer. */
+export async function guardarFormato(nombre: string, rinde: number | null): Promise<void> {
+  const producto = nombre.toLowerCase();
+  if (rinde == null) datos(await supabase.from("formatos_compra").delete().eq("producto", producto));
+  else datos(await supabase.from("formatos_compra").upsert({ producto, rinde, trae: null }, { onConflict: "producto" }));
 }
 
 export async function cargarMarcas(idsServicios: string[]): Promise<Marca[]> {

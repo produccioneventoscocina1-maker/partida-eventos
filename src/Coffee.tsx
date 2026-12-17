@@ -4,14 +4,15 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import CoffeeFicha from "./CoffeeFicha";
 import CoffeeTotales from "./CoffeeTotales";
-import { totalesDeSemana } from "./totalesCoffee";
+import CoffeePedidos from "./CoffeePedidos";
+import { cajasDe, totalesDeSemana } from "./totalesCoffee";
 import {
   cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, segunOrden, sumarDias, turnosDe, unidadTexto,
   type HojaLinea, type Marca, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import {
   cambiarEstadoHoja, cambiarServicio, cargarMarcas, cargarMarcasProducto, cargarSemana, crearEvento, eliminarEventoManual,
-  escucharCambios, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
+  escucharCambios, guardarFormato, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
 } from "./coffeeDatos";
 
 const clave = (servicio: string, tarea: string) => `${servicio}:${tarea}`;
@@ -33,7 +34,8 @@ export default function Coffee() {
   const [params, setParams] = useSearchParams();
   const lunes = lunesDe(params.get("semana") ?? hoyIso());
   const fichaId = params.get("ficha");
-  const verTotales = params.get("vista") === "totales";
+  const pestana = params.get("vista") === "totales" ? "totales" : params.get("vista") === "pedidos" && esAdmin ? "pedidos" : "coffee";
+  const enCoffee = pestana === "coffee";
 
   const [semana, setSemana] = useState<Semana | null>(null);
   const [hechas, setHechas] = useState<Set<string>>(new Set());
@@ -212,23 +214,36 @@ export default function Coffee() {
   const recetaAbierta = lineaAbierta ? semana?.recetas.find((r) => r.id === lineaAbierta.receta_id) : undefined;
   const abierta = !!(lineaAbierta && eventoAbierto && recetaAbierta);
 
-  const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes) : null;
-  const eventoCorto = (e: { nombre: string; s: Servicio }) => `${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})`;
+  const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes, semana.formatos) : null;
+  const sinSumar = vista?.eventos.filter((e) => !e.lineas.length).map((e) => "${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})") ?? [];
 
   function descargarTotales() {
     if (!totales) return;
     const cabecera = ["Producto", "Unidad", ...totales.dias.map(fechaCorta), "Total"];
-    const fila = (f: (typeof totales.pedir)[number]) =>
-      [f.nombre, unidadTexto(f.unidad), ...totales.dias.map((d) => f.porDia[d] ?? ""), f.total];
     const filas: (string | number)[][] = [
       [`Totales de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
-      cabecera,
-      ...totales.grupos.flatMap((g) => [[g.nombre], ...g.filas.map(fila)]),
-    ];
-    if (esAdmin && totales.pedir.length) filas.push([], ["Ingredientes para pedir (cantidades limpias)"], cabecera, ...totales.pedir.map(fila));
-    const a = document.createElement("a");
+      ["Producto", "Unidad", ...totales.dias.map(fechaCorta), "Total"],
+      ...totales.grupos.flatMap((g) => [
+        [g.nombre],
+        ...g.filas.map((f) => [f.nombre, unidadTexto(f.unidad), ...totales.dias.map((d) => f.porDia[d] ?? ""), f.total]),
+      ]),
+    ];    const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
     a.download = `coffee-totales-${lunes}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function descargarPedido() {
+    if (!totales) return;
+    const filas: (string | number)[][] = [
+      [`Pedido de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
+      ["Producto", "Necesitas", "Unidad", "Sale por caja", "Pedir (cajas)"],
+      ...totales.pedidos.map((p) => [p.nombre, p.total, unidadTexto(p.unidad), p.formato ? Number(p.formato.rinde) : "", cajasDe(p)?.cajas ?? ""]),
+    ];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
+    a.download = `coffee-pedido-${lunes}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -264,7 +279,7 @@ export default function Coffee() {
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Coffee · {verTotales ? "Totales de la semana" : "Hoja de producción"}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{pestana === "totales" ? "Coffee · Totales de la semana" : pestana === "pedidos" ? "Coffee · Pedidos" : "Coffee · Hoja de producción"}</h1>
           <p className="text-sm text-stone-500">
             Semana del {fechaCorta(lunes)} al {fechaCorta(sumarDias(lunes, 6))}
             {semana?.hoja && ` · ${semana.hoja.estado === "publicada" ? "Publicada" : "Borrador (la cocina aún no la ve)"}`}
@@ -292,10 +307,10 @@ export default function Coffee() {
       </div>
 
       <nav className="flex gap-1 rounded-2xl bg-stone-200 p-1 print:hidden" aria-label="Vista">
-        {([["Hoja", null], ["Totales", "totales"]] as const).map(([texto, v]) => (
+        {([["Coffee", "coffee"], ["Totales", "totales"], ...(esAdmin ? [["Pedidos", "pedidos"]] : [])]).map(([texto, v]) => (
           <button
-            key={texto} onClick={() => poner({ vista: v, ficha: null }, true)} aria-pressed={verTotales === !!v}
-            className={`min-h-12 flex-1 rounded-xl text-sm font-semibold ${verTotales === !!v ? "bg-white text-stone-900 shadow" : "text-stone-600"}`}
+            key={v} onClick={() => poner({ vista: v === "coffee" ? null : v, ficha: null }, true)} aria-pressed={pestana === v}
+            className={`min-h-12 flex-1 rounded-xl text-sm font-semibold ${pestana === v ? "bg-white text-stone-900 shadow" : "text-stone-600"}`}
           >
             {texto}
           </button>
@@ -324,7 +339,7 @@ export default function Coffee() {
           )}
           {semana.lineas.length > 0 && (
             <>
-              <button className={BOTON} onClick={verTotales ? descargarTotales : descargar}>Descargar Excel (CSV)</button>
+              <button className={BOTON} onClick={pestana === "totales" ? descargarTotales : pestana === "pedidos" ? descargarPedido : descargar}>Descargar Excel (CSV)</button>
               <button className={BOTON} onClick={() => window.print()}>Imprimir</button>
             </>
           )}
@@ -344,16 +359,19 @@ export default function Coffee() {
         />
       )}
 
-      {verTotales && vista && totales && (
+      {pestana === "totales" && vista && totales && (
         <CoffeeTotales
-          {...totales}
-          esAdmin={esAdmin}
-          faltan={vista.eventos.filter((e) => !e.lineas.length).map(eventoCorto)}
-          repetidos={vista.eventos.filter((e) => e.lineas.length && turnosDe(e.s).length > 1).map(eventoCorto)}
+          dias={totales.dias} grupos={totales.grupos} faltan={sinSumar}
+          repetidos={vista.eventos.filter((e) => e.lineas.length && turnosDe(e.s).length > 1).map((e) => `${e.nombre} (${fechaCorta(e.s.fecha)})`)}
         />
       )}
-
-      {!verTotales && vista && vista.dias.length > 1 && (
+      {pestana === "pedidos" && totales && (
+        <CoffeePedidos
+          pedidos={totales.pedidos} porConfirmar={totales.porConfirmar} faltan={sinSumar}
+          alGuardar={(producto, rinde) => void hacer(() => guardarFormato(producto, rinde))}
+        />
+      )}
+      {enCoffee && vista && vista.dias.length > 1 && (
         <nav className="flex gap-2 overflow-x-auto pb-1 print:hidden" aria-label="Días">
           {["", ...vista.dias].map((d) => (
             <button
@@ -366,7 +384,7 @@ export default function Coffee() {
         </nav>
       )}
 
-      {!verTotales && total > 0 && (
+      {enCoffee && total > 0 && (
         <section className="rounded-2xl border border-stone-200 bg-white p-3 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>
@@ -408,7 +426,7 @@ export default function Coffee() {
         </p>
       )}
 
-      {!verTotales && visibles.map(({ s, lineas, nombre, manual }) => (
+      {enCoffee && visibles.map(({ s, lineas, nombre, manual }) => (
         <section key={s.id} data-evento={nombre} className="@container overflow-hidden rounded-2xl border border-stone-200 bg-white print:break-inside-avoid">
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 bg-stone-50 px-3 py-3">
             <div>
