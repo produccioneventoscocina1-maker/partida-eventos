@@ -5,14 +5,14 @@ import { useAuth } from "./auth";
 import CoffeeFicha from "./CoffeeFicha";
 import CoffeeTotales from "./CoffeeTotales";
 import CoffeePedidos from "./CoffeePedidos";
-import { cajasDe, totalesDeSemana } from "./totalesCoffee";
+import { pedidoDe, totalesDeSemana } from "./totalesCoffee";
 import {
   cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, segunOrden, sumarDias, turnosDe, unidadTexto,
   type HojaLinea, type Marca, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import {
   cambiarEstadoHoja, cambiarServicio, cargarMarcas, cargarMarcasProducto, cargarSemana, crearEvento, eliminarEventoManual,
-  escucharCambios, guardarFormato, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
+  escucharCambios, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
 } from "./coffeeDatos";
 
 const clave = (servicio: string, tarea: string) => `${servicio}:${tarea}`;
@@ -238,8 +238,8 @@ export default function Coffee() {
     if (!totales) return;
     const filas: (string | number)[][] = [
       [`Pedido de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
-      ["Producto", "Necesitas", "Unidad", "Sale por caja", "Pedir (cajas)"],
-      ...totales.pedidos.map((p) => [p.nombre, p.total, unidadTexto(p.unidad), p.formato ? Number(p.formato.rinde) : "", cajasDe(p)?.cajas ?? ""]),
+      ["Producto", "Necesitas", "Unidad", "Pedir", "Presentación"],
+      ...totales.pedidos.map((p) => [p.nombre, p.total, unidadTexto(p.unidad), pedidoDe(p)?.cuantos ?? "", pedidoDe(p)?.envase ?? "por completar"]),
     ];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
@@ -368,7 +368,6 @@ export default function Coffee() {
       {pestana === "pedidos" && totales && (
         <CoffeePedidos
           pedidos={totales.pedidos} porConfirmar={totales.porConfirmar} faltan={sinSumar}
-          alGuardar={(producto, rinde) => void hacer(() => guardarFormato(producto, rinde))}
         />
       )}
       {enCoffee && vista && vista.dias.length > 1 && (

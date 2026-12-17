@@ -1,4 +1,4 @@
-// Totales de la semana (producción, por día) y pedido (lo que hay que comprar, en cajas).
+// Totales de la semana (producción, por día) y pedido (lo que hay que comprar).
 import {
   cantidadEfectiva, cantidadIngrediente,
   type HojaLinea, type Ingrediente, type Receta, type Servicio, type Unidad,
@@ -11,14 +11,15 @@ export interface FilaTotal {
   total: number;
 }
 export interface Grupo { nombre: string; filas: FilaTotal[] }
-/** Cuánto rinde una caja de un producto (tabla formatos_compra). El producto se guarda en minúsculas. */
-export interface Formato { producto: string; rinde: number; trae: string | null }
+/** Cómo llega un producto y cuánto rinde cada envase (tabla formatos_compra, producto en minúsculas). */
+export interface Formato { producto: string; rinde: number; presentacion: string }
 export interface LineaPedido extends FilaTotal { formato?: Formato }
 
-export function cajasDe(p: LineaPedido): { cajas: number; sobra: number } | null {
+/** Envases enteros que hay que pedir: "2 cajas", "9 litros", "1 saco". */
+export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string } | null {
   if (!p.formato) return null;
-  const cajas = Math.ceil(redondear(p.total / Number(p.formato.rinde)));
-  return { cajas, sobra: redondear(cajas * Number(p.formato.rinde) - p.total) };
+  const cuantos = Math.ceil(redondear(p.total / Number(p.formato.rinde)));
+  return { cuantos, envase: p.formato.presentacion + (cuantos === 1 ? "" : "s") };
 }
 
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
@@ -88,7 +89,7 @@ export function totalesDeSemana(
   const grupos: Grupo[] = ORDEN
     .map((nombre) => ({ nombre, filas: [...productos.values()].filter((f) => grupoDe(f.nombre) === nombre) }))
     .filter((g) => g.filas.length);
-    // Primero lo que ya se sabe pedir en cajas.
+    // Primero lo que ya se sabe cómo pedir.
   const pedidos: LineaPedido[] = [...pedir.values()]
     .map((f) => ({ ...f, formato: formatos.find((x) => x.producto === f.nombre.toLowerCase()) }))
     .sort((a, b) => Number(!a.formato) - Number(!b.formato));
