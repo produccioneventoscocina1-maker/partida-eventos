@@ -5,6 +5,7 @@ import { lineasDePdf } from "./pdfTexto";
 import {
   prepararServicios, type Area, type Equivalencia, type MenuFicha, type Regla, type ServicioPreparado,
 } from "./servicios";
+import { Cabecera, Icono } from "./ui";
 
 type Referencias = { reglas: Regla[]; equivalencias: Equivalencia[]; menus: MenuFicha[] };
 
@@ -35,7 +36,7 @@ const AREAS: { valor: Area | ""; texto: string }[] = [
 ];
 
 const COLOR_ALERTA = {
-  info: "bg-sky-50 text-sky-800 border-sky-200",
+  info: "bg-bosque-50 text-bosque-800 border-bosque-200",
   aviso: "bg-amber-50 text-amber-900 border-amber-200",
   error: "bg-red-50 text-red-800 border-red-200",
 } as const;
@@ -208,28 +209,26 @@ export default function OrdenesServicio() {
   }
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Órdenes de servicio</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Sube una o varias ODS en PDF. La aplicación lee los servicios, los clasifica y te avisa de lo que debes revisar
-          antes de guardar. Teléfonos, correos, tarjetas y claves se descartan.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <Cabecera sobre="Gestión" titulo="Órdenes de servicio">
+        Sube una o varias ODS en PDF. La aplicación lee los servicios, los clasifica y te avisa de lo que debes revisar
+        antes de guardar. Teléfonos, correos, tarjetas y claves se descartan.
+      </Cabecera>
 
-      {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="aviso aviso-error">{error}</p>}
 
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-4 py-8 text-center hover:border-stone-500">
-        <span className="text-sm font-medium">{leyendo ? "Leyendo PDF…" : "Pulsa aquí para elegir los PDF de las ODS"}</span>
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-9 text-center hover:border-bosque-500">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-bosque-700 text-white"><Icono nombre="subir" /></span>
+        <span className="text-sm font-bold text-bosque-900">{leyendo ? "Leyendo PDF…" : "Pulsa aquí para elegir los PDF de las ODS"}</span>
         <span className="text-xs text-stone-500">Puedes elegir varios a la vez</span>
         <input type="file" accept="application/pdf" multiple className="hidden" onChange={alElegir} disabled={!ref || leyendo} />
       </label>
 
       {cargadas.map((c) => (
-        <section key={c.id} className="space-y-4 rounded-2xl border border-stone-200 bg-white p-4">
+        <section key={c.id} className="tarjeta space-y-4 border-l-4 !border-l-cobre-500 p-4">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-semibold">{c.ods.nombreReserva ?? c.archivo.name}</h2>
+              <h2 className="text-lg font-bold">{c.ods.nombreReserva ?? c.archivo.name}</h2>
               <p className="text-xs text-stone-500">
                 {c.ods.cliente} · contrato {c.ods.numeroContrato ?? "—"} · {c.ods.estadoReserva ?? "?"} · {c.servicios.length} servicios
               </p>
@@ -240,20 +239,20 @@ export default function OrdenesServicio() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setCargadas((cs) => cs.map((x) => (x.id === c.id ? { ...x, verTexto: !x.verTexto } : x)))}
-                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs hover:bg-stone-100"
+                className="btn btn-sm"
               >
                 {c.verTexto ? "Ocultar texto leído" : "Ver texto leído"}
               </button>
               <button
                 onClick={() => setCargadas((cs) => cs.filter((x) => x.id !== c.id))}
-                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs hover:bg-stone-100"
+                className="btn btn-sm"
               >
                 Quitar
               </button>
               <button
                 onClick={() => guardar(c)}
                 disabled={c.estado === "guardando" || c.estado === "guardada" || c.servicios.length === 0}
-                className="rounded-lg bg-stone-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-40"
+                className="btn btn-sm btn-primario"
               >
                 {c.estado === "guardando" ? "Guardando…" : c.estado === "guardada" ? "Guardada ✓" : "Guardar"}
               </button>
@@ -264,7 +263,7 @@ export default function OrdenesServicio() {
             <p className={`text-sm ${c.estado === "error" ? "text-red-700" : "text-emerald-700"}`}>{c.mensaje}</p>
           )}
           {c.ods.avisos.map((a, i) => (
-            <p key={i} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{a}</p>
+            <p key={i} className="aviso aviso-alerta">{a}</p>
           ))}
 
           {c.verTexto && (
@@ -276,36 +275,36 @@ export default function OrdenesServicio() {
               <li key={s.clave} className="rounded-xl border border-stone-200 p-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <div className="min-w-[10rem] flex-1">
-                    <p className="text-sm font-medium capitalize">{fechaLarga(s.fecha)}</p>
+                    <p className="text-sm font-bold first-letter:uppercase">{fechaLarga(s.fecha)}</p>
                     <p className="text-xs text-stone-500">
                       {s.horaInicio}–{s.horaFin} · {s.funcion} · {s.sala}
                     </p>
                     {s.menuTexto && <p className="text-xs text-stone-700">Menú: {s.menuTexto}</p>}
                   </div>
-                  <label className="text-xs text-stone-500">
+                  <label className="etiqueta">
                     Área
                     <select
                       value={s.area ?? ""}
                       onChange={(e) => cambiar(c.id, s.clave, { area: (e.target.value || null) as Area | null })}
-                      className="mt-0.5 block rounded-lg border border-stone-300 px-2 py-1 text-sm text-stone-900"
+                      className="campo !w-auto !text-sm"
                     >
                       {AREAS.map((a) => <option key={a.valor} value={a.valor}>{a.texto}</option>)}
                     </select>
                   </label>
-                  <label className="text-xs text-stone-500">
+                  <label className="etiqueta">
                     PAX
                     <input
                       type="number" min={0} value={s.pax ?? ""}
                       onChange={(e) => cambiar(c.id, s.clave, { pax: e.target.value === "" ? null : Number(e.target.value) })}
-                      className="mt-0.5 block w-20 rounded-lg border border-stone-300 px-2 py-1 text-sm text-stone-900"
+                      className="campo !w-20 !text-sm"
                     />
                   </label>
-                  <label className="text-xs text-stone-500">
+                  <label className="etiqueta">
                     Ficha de menú
                     <select
                       value={s.menuId ?? ""}
                       onChange={(e) => cambiar(c.id, s.clave, { menuId: e.target.value || null })}
-                      className="mt-0.5 block max-w-[14rem] rounded-lg border border-stone-300 px-2 py-1 text-sm text-stone-900"
+                      className="campo max-w-[16rem] !text-sm"
                     >
                       <option value="">— sin ficha —</option>
                       {ref?.menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
@@ -332,20 +331,20 @@ export default function OrdenesServicio() {
       ))}
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold">ODS guardadas</h2>
+        <h2 className="mb-3 text-xl font-bold text-bosque-900">ODS guardadas</h2>
         {guardadas.length === 0 ? (
-          <p className="text-sm text-stone-500">Todavía no hay ninguna.</p>
+          <p className="vacio">Todavía no hay ninguna.</p>
         ) : (
-          <ul className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+          <ul className="tarjeta divide-y divide-stone-200">
             {guardadas.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div>
-                  <p className="font-medium">{g.nombre_reserva}</p>
+                  <p className="font-bold">{g.nombre_reserva}</p>
                   <p className="text-xs text-stone-500">
                     {g.cliente} · contrato {g.numero_contrato ?? "—"} · {g.fecha_llegada ?? "?"} → {g.fecha_salida ?? "?"} · {g.estado_reserva ?? "?"} · {g.servicios?.[0]?.count ?? 0} servicios
                   </p>
                 </div>
-                <button onClick={() => eliminar(g)} className="rounded-lg border border-stone-300 px-3 py-1 text-xs text-red-700 hover:bg-red-50">
+                <button onClick={() => eliminar(g)} className="btn btn-sm btn-peligro">
                   Eliminar
                 </button>
               </li>

@@ -1,24 +1,55 @@
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
+import Buscador from "./Buscador";
+import { Icono, Marca, type NombreIcono } from "./ui";
+
+interface Destino { a: string; texto: string; corto: string; icono: NombreIcono }
+
+const COCINA: Destino[] = [
+  { a: "/panel", texto: "Panel", corto: "Panel", icono: "panel" },
+  { a: "/coffee", texto: "Coffee", corto: "Coffee", icono: "coffee" },
+  { a: "/hojas", texto: "Hojas de producción", corto: "Eventos", icono: "hojas" },
+  { a: "/fichas", texto: "Fichas técnicas", corto: "Fichas", icono: "fichas" },
+];
+const GESTION: Destino[] = [
+  { a: "/admin/ordenes", texto: "Órdenes de servicio", corto: "Órdenes", icono: "ordenes" },
+  { a: "/admin/usuarios", texto: "Usuarios", corto: "Usuarios", icono: "usuarios" },
+];
 
 export default function Layout() {
   const { perfil, session, salir } = useAuth();
+  const { pathname } = useLocation();
+  const [buscando, setBuscando] = useState(false);
+  const [masAbierto, setMasAbierto] = useState(false);
   // La hoja de Coffee aprovecha todo el ancho (monitor de cocina, portátil).
-  const ancho = useLocation().pathname === "/coffee" ? "max-w-[1600px]" : "max-w-6xl";
+  const ancho = pathname === "/coffee" ? "max-w-[1600px]" : "max-w-6xl";
+
+  useEffect(() => setMasAbierto(false), [pathname]);
+
+  // Ctrl+K (o Cmd+K) abre el buscador desde cualquier pantalla.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setBuscando(true);
+      }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
 
   // Usuario sin perfil o desactivado por el administrador.
   if (!perfil || !perfil.activo) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm">
-          <h1 className="text-lg font-semibold">Cuenta pendiente de activación</h1>
+        <div className="tarjeta w-full max-w-md p-7 text-center">
+          <Marca className="mx-auto h-14 w-14" />
+          <h1 className="mt-4 text-xl font-bold">Cuenta pendiente de activación</h1>
           <p className="mt-2 text-sm text-stone-500">
             {session?.user.email} todavía no tiene acceso. El administrador debe activar tu cuenta.
           </p>
-          <button
-            onClick={salir}
-            className="mt-5 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
-          >
+          <button onClick={salir} className="btn btn-primario mt-5">
             Cerrar sesión
           </button>
         </div>
@@ -27,59 +58,128 @@ export default function Layout() {
   }
 
   const esAdmin = perfil.rol === "admin";
+  const nombre = perfil.nombre ?? perfil.email ?? "";
+
+  const enlaceLateral = (d: Destino) => (
+    <NavLink
+      key={d.a} to={d.a}
+      className={({ isActive }) =>
+        `relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors ${
+          isActive ? "bg-white/10 font-bold text-white before:absolute before:inset-y-2.5 before:left-0 before:w-1 before:rounded-full before:bg-cobre-300" : "text-bosque-200 hover:bg-white/5 hover:text-white"
+        }`
+      }
+    >
+      <Icono nombre={d.icono} />
+      {d.texto}
+    </NavLink>
+  );
+
+  const pestana = (d: Destino) => (
+    <NavLink
+      key={d.a} to={d.a}
+      className={({ isActive }) =>
+        `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] ${isActive ? "font-bold text-bosque-800 [&>span]:bg-bosque-100" : "text-stone-500"}`
+      }
+    >
+      <span className="rounded-full px-3.5 py-1"><Icono nombre={d.icono} /></span>
+      {d.corto}
+    </NavLink>
+  );
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-stone-200 bg-white print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
-            <Link to="/panel" className="flex items-center gap-2 font-semibold tracking-tight">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-xs text-white">
-                PE
-              </span>
-              <span className="hidden sm:inline">Partida Eventos</span>
-            </Link>
-            <nav className="flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap py-1 text-sm">
-              <Link to="/panel" className="text-stone-600 hover:text-stone-900">
-                Panel
-              </Link>
-              <Link to="/hojas" className="text-stone-600 hover:text-stone-900">
-                Hojas de producción
-              </Link>
-              <Link to="/coffee" className="text-stone-600 hover:text-stone-900">
-                Coffee
-              </Link>
-              {esAdmin && (
-                <Link to="/admin/ordenes" className="text-stone-600 hover:text-stone-900">
-                  Órdenes de servicio
-                </Link>
-              )}
-              {esAdmin && (
-                <Link to="/admin/usuarios" className="text-stone-600 hover:text-stone-900">
-                  Usuarios
-                </Link>
-              )}
-            </nav>
-          </div>
+    <div className="min-h-screen xl:flex">
+      {/* Escritorio: barra lateral */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-bosque-900 p-4 text-crema xl:flex print:!hidden">
+        <Link to="/panel" className="flex items-center gap-3 px-1">
+          <Marca />
+          <span>
+            <span className="block font-serif text-lg font-bold leading-tight">Partida Eventos</span>
+            <span className="block text-[10px] uppercase tracking-[0.16em] text-cobre-300">Cocina profesional</span>
+          </span>
+        </Link>
 
-          <div className="flex items-center gap-3 text-sm">
-            <div className="hidden text-right sm:block">
-              <p className="font-medium leading-tight">{perfil.nombre ?? perfil.email}</p>
-              <p className="text-xs text-stone-500">{esAdmin ? "Administrador" : "Cocinero"}</p>
-            </div>
-            <button
-              onClick={salir}
-              className="rounded-lg border border-stone-300 px-3 py-1.5 text-stone-700 hover:bg-stone-100"
-            >
-              Salir
-            </button>
-          </div>
+        <button
+          onClick={() => setBuscando(true)}
+          className="mt-6 flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 text-left text-[13px] text-bosque-200 hover:bg-white/10"
+        >
+          <Icono nombre="buscar" className="h-4 w-4" />
+          <span className="flex-1">Buscar…</span>
+          <kbd className="rounded border border-white/20 px-1.5 text-[10px]">Ctrl K</kbd>
+        </button>
+
+        <nav className="mt-5 flex-1 space-y-1 overflow-y-auto" aria-label="Principal">
+          <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-bosque-400">Cocina</p>
+          {COCINA.map(enlaceLateral)}
+          {esAdmin && (
+            <>
+              <p className="px-3 pb-1 pt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-bosque-400">Gestión</p>
+              {GESTION.map(enlaceLateral)}
+            </>
+          )}
+        </nav>
+
+        <div className="flex items-center gap-3 border-t border-white/10 pt-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cobre-600 font-serif text-lg text-white">
+            {nombre.charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-bold">{nombre}</span>
+            <span className="block text-[11px] text-bosque-300">{esAdmin ? "Administrador" : "Cocinero"}</span>
+          </span>
+          <button onClick={salir} className="rounded-lg p-2 text-bosque-200 hover:bg-white/10 hover:text-white" aria-label="Salir" title="Salir">
+            <Icono nombre="salir" />
+          </button>
         </div>
-      </header>
+      </aside>
 
-      <main className={`mx-auto ${ancho} px-3 py-5 sm:px-4 sm:py-8 print:p-0`}>
-        <Outlet />
-      </main>
+      <div className="min-w-0 flex-1">
+        {/* Tablet y móvil: cabecera */}
+        <header className="flex items-center gap-3 bg-bosque-900 px-3 py-2.5 text-crema xl:hidden print:hidden">
+          <Link to="/panel" className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Marca className="h-9 w-9" />
+            <span className="truncate font-serif text-base font-bold">Partida Eventos</span>
+          </Link>
+          <button onClick={() => setBuscando(true)} className="flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 text-xs" aria-label="Buscar">
+            <Icono nombre="buscar" />
+            <span className="hidden sm:inline">Buscar receta o evento</span>
+          </button>
+          <button onClick={salir} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/20" aria-label="Salir" title="Salir">
+            <Icono nombre="salir" />
+          </button>
+        </header>
+
+        <main className={`mx-auto ${ancho} px-3 py-5 pb-28 sm:px-6 sm:py-7 sm:pb-28 xl:px-8 xl:pb-10 print:p-0`}>
+          <Outlet />
+        </main>
+      </div>
+
+      {/* Tablet y móvil: pestañas grandes abajo, al alcance del pulgar */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] xl:hidden print:hidden" aria-label="Principal">
+        {masAbierto && (
+          <div className="border-b border-stone-200 bg-white p-2">
+            {GESTION.map((d) => (
+              <NavLink key={d.a} to={d.a} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-bold text-stone-700 hover:bg-bosque-50">
+                <Icono nombre={d.icono} />
+                {d.texto}
+              </NavLink>
+            ))}
+          </div>
+        )}
+        <div className="mx-auto flex max-w-3xl">
+          {COCINA.map(pestana)}
+          {esAdmin && (
+            <button
+              onClick={() => setMasAbierto((v) => !v)} aria-expanded={masAbierto}
+              className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] ${masAbierto || pathname.startsWith("/admin") ? "font-bold text-bosque-800" : "text-stone-500"}`}
+            >
+              <span className="rounded-full px-3.5 py-1"><Icono nombre="mas" /></span>
+              Más
+            </button>
+          )}
+        </div>
+      </nav>
+
+      {buscando && <Buscador esAdmin={esAdmin} alCerrar={() => setBuscando(false)} />}
     </div>
   );
 }

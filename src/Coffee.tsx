@@ -16,13 +16,14 @@ import {
   cambiarEstadoHoja, cambiarServicio, cargarMarcas, cargarMarcasProducto, cargarSemana, crearEvento, eliminarEventoManual,
   escucharCambios, guardarExistencia, guardarMarca, guardarMarcaProducto, sincronizarHoja, type EventoNuevo, type MarcaProducto, type Semana,
 } from "./coffeeDatos";
+import { Cabecera, Icono } from "./ui";
 
 const clave = (servicio: string, tarea: string) => `${servicio}:${tarea}`;
 const claveProducto = (linea: string, turno: string) => `p:${linea}:${turno}`;
 // Columnas de la hoja: con repeticiones, la de «Hecho» necesita sitio para varias horas.
 const COLUMNAS_UNA = "@xl:grid-cols-[1fr_5.5rem_3rem_3.5rem] print:grid-cols-[1fr_5.5rem_3rem_3.5rem]";
 const COLUMNAS_VARIAS = "@xl:grid-cols-[1fr_5.5rem_3rem_12rem] print:grid-cols-[1fr_5.5rem_3rem_12rem]";
-const BOTON = "min-h-11 rounded-xl border border-stone-300 bg-white px-4 text-sm font-medium hover:bg-stone-100 disabled:opacity-50";
+const BOTON = "btn";
 
 function leerTactil(): boolean {
   const guardado = localStorage.getItem("coffee.tactil");
@@ -208,7 +209,7 @@ export default function Coffee() {
           key={t} type="button" role="checkbox" aria-checked={ok}
           aria-label={`${l.producto}${conHora ? ` de las ${t}` : ""}: hecho`}
           onClick={() => void marcarProducto(l.id, t, !ok)}
-          className={`flex min-h-12 min-w-14 flex-col items-center justify-center rounded-xl border-2 px-1 leading-tight text-sm font-semibold tabular-nums print:border-stone-500 ${ok ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-500"}`}
+          className={`flex min-h-12 min-w-14 flex-col items-center justify-center rounded-xl border-2 px-1 text-sm font-bold leading-tight tabular-nums transition-colors print:border-stone-500 ${ok ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-500 hover:border-emerald-600"}`}
         >
           {ok && <span aria-hidden className="text-lg">✓</span>}
           {conHora && t}
@@ -278,81 +279,98 @@ export default function Coffee() {
     }));
     if (eventos.length) bajarExcel("Coffes semana", libroCoffee(eventos, totalesExcel()));
   }
+
+  const titulo = pestana === "totales" ? "Totales de la semana" : pestana === "pedidos" ? "Pedidos" : pestana === "inventario" ? "Inventario" : "Hoja de producción";
+  const publicada = semana?.hoja?.estado === "publicada";
+
   return (
-    <div
-      className={`space-y-4 [font-family:Verdana,Geneva,Tahoma,sans-serif] [--ancho-ficha:min(32rem,56vw)] ${abierta ? "md:pr-[var(--ancho-ficha)] print:pr-0" : ""}`}
-    >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{pestana === "totales" ? "Coffee · Totales de la semana" : pestana === "pedidos" ? "Coffee · Pedidos" : pestana === "inventario" ? "Coffee · Inventario" : "Coffee · Hoja de producción"}</h1>
-          <p className="text-sm text-stone-500">
-            Semana del {fechaCorta(lunes)} al {fechaCorta(sumarDias(lunes, 6))}
-            {semana?.hoja && ` · ${semana.hoja.estado === "publicada" ? "Publicada" : "Borrador (la cocina aún no la ve)"}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <button className={BOTON} onClick={() => poner({ semana: sumarDias(lunes, -7), ficha: null })} aria-label="Semana anterior">‹</button>
-          <input
-            type="date" value={lunes} aria-label="Ir a la semana de"
-            onChange={(e) => e.target.value && poner({ semana: lunesDe(e.target.value), ficha: null })}
-            className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 text-sm"
-          />
-          <button className={BOTON} onClick={() => poner({ semana: sumarDias(lunes, 7), ficha: null })} aria-label="Semana siguiente">›</button>
-          <button
-            className={`${BOTON} ${tactil ? "!border-stone-900 !bg-stone-900 text-white" : ""}`}
-            aria-pressed={tactil}
-            onClick={() => {
-              localStorage.setItem("coffee.tactil", tactil ? "0" : "1");
-              setTactil(!tactil);
-            }}
-          >
-            Modo cocina
-          </button>
-        </div>
+    <div className={`space-y-4 [--ancho-ficha:min(32rem,56vw)] ${abierta ? "md:pr-[var(--ancho-ficha)] print:pr-0" : ""}`}>
+      <Cabecera
+        sobre="Coffee break"
+        titulo={titulo}
+        acciones={
+          <>
+            <div className="flex items-center rounded-xl border border-stone-300 bg-white">
+              <button className="flex min-h-11 min-w-11 items-center justify-center rounded-l-xl hover:bg-bosque-50" onClick={() => poner({ semana: sumarDias(lunes, -7), ficha: null })} aria-label="Semana anterior">
+                <Icono nombre="izquierda" className="h-4 w-4" />
+              </button>
+              <input
+                type="date" value={lunes} aria-label="Ir a la semana de"
+                onChange={(e) => e.target.value && poner({ semana: lunesDe(e.target.value), ficha: null })}
+                className="min-h-11 border-x border-stone-200 bg-transparent px-2 text-sm"
+              />
+              <button className="flex min-h-11 min-w-11 items-center justify-center rounded-r-xl hover:bg-bosque-50" onClick={() => poner({ semana: sumarDias(lunes, 7), ficha: null })} aria-label="Semana siguiente">
+                <Icono nombre="derecha" className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              className={`${BOTON} ${tactil ? "btn-primario" : ""}`}
+              aria-pressed={tactil}
+              onClick={() => {
+                localStorage.setItem("coffee.tactil", tactil ? "0" : "1");
+                setTactil(!tactil);
+              }}
+            >
+              <Icono nombre="cocina" className="h-4 w-4" />
+              <span className="sr-only sm:not-sr-only">Modo cocina</span>
+            </button>
+          </>
+        }
+      >
+        <span className="mr-2">Semana del {fechaCorta(lunes)} al {fechaCorta(sumarDias(lunes, 6))}</span>
+        {semana?.hoja && (
+          <span className={`chip ${publicada ? "chip-ok" : "chip-aviso"} !whitespace-normal`}>{publicada ? "Publicada" : "Borrador (la cocina aún no la ve)"}</span>
+        )}
+      </Cabecera>
+
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <nav className="flex min-w-0 flex-1 basis-72 gap-1 rounded-2xl bg-stone-200 p-1" aria-label="Vista">
+          {([["Coffee", "coffee"], ["Totales", "totales"], ...(esAdmin ? [["Pedidos", "pedidos"]] : []), ...(esAdmin && INVENTARIO ? [["Inventario", "inventario"]] : [])]).map(([texto, v]) => (
+            <button
+              key={v} onClick={() => poner({ vista: v === "coffee" ? null : v, ficha: null }, true)} aria-pressed={pestana === v}
+              className={`min-h-11 flex-1 rounded-xl text-xs font-bold sm:text-sm ${pestana === v ? "bg-bosque-700 text-white shadow" : "text-stone-600 hover:bg-white/60"}`}
+            >
+              {texto}
+            </button>
+          ))}
+        </nav>
+
+        {semana && (
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            {esAdmin && (
+              <>
+                <button className={BOTON} aria-expanded={nuevo} onClick={() => setNuevo((v) => !v)}>+ Añadir evento</button>
+                {semana.servicios.length > 0 && (
+                  <button className={`${BOTON} ${semana.hoja ? "" : "btn-primario"}`} disabled={ocupado} onClick={() => hacer(() => sincronizarHoja(lunes, semana, semana.servicios))}>
+                    <Icono nombre="actualizar" className="h-4 w-4" />
+                    {semana.hoja ? "Actualizar hoja" : "Generar hoja"}
+                  </button>
+                )}
+                {semana.hoja && (
+                  <button
+                    className={`${BOTON} ${publicada ? "" : "btn-primario"}`} disabled={ocupado}
+                    onClick={() => hacer(() => cambiarEstadoHoja(semana.hoja!.id, semana.hoja!.estado === "publicada" ? "borrador" : "publicada"))}
+                  >
+                    {semana.hoja.estado === "publicada" ? "Volver a borrador" : "Publicar para cocina"}
+                  </button>
+                )}
+              </>
+            )}
+            {(semana.lineas.length > 0 || pestana === "inventario") && (
+              <>
+                <button className={`${BOTON} btn-cobre`} onClick={pestana === "totales" ? descargarTotales : pestana === "pedidos" ? descargarPedido : pestana === "inventario" ? descargarInventario : descargar}>
+                  <Icono nombre="descargar" className="h-4 w-4" />
+                  {pestana === "coffee" || pestana === "totales" ? "Descargar Excel" : "Descargar Excel (CSV)"}
+                </button>
+                <button className={BOTON} onClick={() => window.print()}><Icono nombre="imprimir" className="h-4 w-4" />Imprimir</button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      <nav className="flex gap-1 rounded-2xl bg-stone-200 p-1 print:hidden" aria-label="Vista">
-        {([["Coffee", "coffee"], ["Totales", "totales"], ...(esAdmin ? [["Pedidos", "pedidos"]] : []), ...(esAdmin && INVENTARIO ? [["Inventario", "inventario"]] : [])]).map(([texto, v]) => (
-          <button
-            key={v} onClick={() => poner({ vista: v === "coffee" ? null : v, ficha: null }, true)} aria-pressed={pestana === v}
-            className={`min-h-12 flex-1 rounded-xl text-xs font-semibold sm:text-sm ${pestana === v ? "bg-white text-stone-900 shadow" : "text-stone-600"}`}
-          >
-            {texto}
-          </button>
-        ))}
-      </nav>
-
-      {semana && (
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {esAdmin && (
-            <>
-              <button className={BOTON} onClick={() => setNuevo((v) => !v)}>+ Añadir evento</button>
-              {semana.servicios.length > 0 && (
-                <button className={BOTON} disabled={ocupado} onClick={() => hacer(() => sincronizarHoja(lunes, semana, semana.servicios))}>
-                  {semana.hoja ? "Actualizar hoja" : "Generar hoja"}
-                </button>
-              )}
-              {semana.hoja && (
-                <button
-                  className={BOTON} disabled={ocupado}
-                  onClick={() => hacer(() => cambiarEstadoHoja(semana.hoja!.id, semana.hoja!.estado === "publicada" ? "borrador" : "publicada"))}
-                >
-                  {semana.hoja.estado === "publicada" ? "Volver a borrador" : "Publicar para cocina"}
-                </button>
-              )}
-            </>
-          )}
-          {(semana.lineas.length > 0 || pestana === "inventario") && (
-            <>
-              <button className={BOTON} onClick={pestana === "totales" ? descargarTotales : pestana === "pedidos" ? descargarPedido : pestana === "inventario" ? descargarInventario : descargar}>{pestana === "coffee" || pestana === "totales" ? "Descargar Excel" : "Descargar Excel (CSV)"}</button>
-              <button className={BOTON} onClick={() => window.print()}>Imprimir</button>
-            </>
-          )}
-        </div>
-      )}
-
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-      {!semana && !error && <p className="text-stone-500">Cargando…</p>}
+      {error && <p role="alert" className="aviso aviso-error">{error}</p>}
+      {!semana && !error && <p className="text-sm text-stone-500">Cargando…</p>}
 
       {esAdmin && nuevo && semana && (
         <NuevoEvento
@@ -386,7 +404,7 @@ export default function Coffee() {
           {["", ...vista.dias].map((d) => (
             <button
               key={d || "todos"} onClick={() => setDia(d)} aria-pressed={dia === d}
-              className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-medium first-letter:uppercase ${dia === d ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white"}`}
+              className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-bold first-letter:uppercase ${dia === d ? "border-bosque-700 bg-bosque-700 text-white" : "border-stone-300 bg-white text-stone-700 hover:border-bosque-400"}`}
             >
               {d ? fechaLarga(d) : "Toda la semana"}
             </button>
@@ -395,31 +413,32 @@ export default function Coffee() {
       )}
 
       {enCoffee && total > 0 && (
-        <section className="rounded-2xl border border-stone-200 bg-white p-3 print:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p>
-              Hecho: <b>{hechasTotal}</b> de {total} · <b>{total - hechasTotal}</b> pendientes
-            </p>
+        <section className="tarjeta p-4 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl font-bold tabular-nums text-bosque-700">{Math.round((100 * hechasTotal) / total)}%</span>
+              <p className="text-sm">
+                Hecho: <b>{hechasTotal}</b> de {total} · <b>{total - hechasTotal}</b> pendientes
+              </p>
+            </div>
             {pendientes.length > 0 && (
-              <button className={BOTON} aria-expanded={verPendientes} onClick={() => setVerPendientes((v) => !v)}>
+              <button className={`${BOTON} btn-sm`} aria-expanded={verPendientes} onClick={() => setVerPendientes((v) => !v)}>
                 {verPendientes ? "Ocultar pendientes" : "Ver pendientes"}
               </button>
             )}
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-stone-200">
-            <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(100 * hechasTotal) / total}%` }} />
-          </div>
+          <div className="barra mt-3"><div style={{ width: `${(100 * hechasTotal) / total}%` }} /></div>
           {verPendientes && (
             <ul className="mt-3 divide-y divide-stone-200">
               {pendientes.map((p) => (
                 <li key={p.linea.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
                     {p.linea.receta_id ? (
-                      <button className="font-medium text-blue-700 underline" onClick={() => poner({ ficha: p.linea.id })}>{p.linea.producto}</button>
+                      <button className="text-sm font-bold text-blue-800 underline underline-offset-4" onClick={() => poner({ ficha: p.linea.id })}>{p.linea.producto}</button>
                     ) : (
-                      <span className="font-medium">{p.linea.producto}</span>
+                      <span className="text-sm font-bold">{p.linea.producto}</span>
                     )}
-                    <span className="block text-sm text-stone-500">{numero(cantidadEfectiva(p.linea))} {unidadTexto(p.linea.unidad)} · {fechaCorta(p.s.fecha)} · {p.nombre}</span>
+                    <span className="block text-xs text-stone-500">{numero(cantidadEfectiva(p.linea))} {unidadTexto(p.linea.unidad)} · {fechaCorta(p.s.fecha)} · {p.nombre}</span>
                   </span>
                   <span className="flex flex-wrap gap-2">{checks(p.linea, p.quedan, turnosDe(p.s).length > 1)}</span>
                 </li>
@@ -429,7 +448,7 @@ export default function Coffee() {
         </section>
       )}
       {vista && vista.eventos.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">
+        <p className="vacio">
           {esAdmin
             ? "No hay coffees esta semana. Sube una ODS o usa «Añadir evento»."
             : "No hay ninguna hoja de coffee publicada para esta semana."}
@@ -437,83 +456,88 @@ export default function Coffee() {
       )}
 
       {enCoffee && visibles.map(({ s, lineas, nombre, manual }) => (
-        <section key={s.id} data-evento={nombre} className="@container overflow-hidden rounded-2xl border border-stone-200 bg-white print:break-inside-avoid">
-          <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 bg-stone-50 px-3 py-3">
-            <div>
-              <p className="text-sm font-medium text-stone-500 first-letter:uppercase">
-                {fechaLarga(s.fecha)} · {hora(s.hora_inicio)}{s.hora_fin ? `–${hora(s.hora_fin)}` : ""}
-              </p>
-              <h2 className="text-lg font-semibold leading-tight">{nombre}</h2>
-              <p className="text-sm text-stone-500">{s.sala ?? "Sin salón"} · {s.pax ?? "?"} pax</p>
-              {turnosDe(s).length > 1 && <p className="text-sm font-semibold">Se sirve a las {turnosDe(s).join(" · ")}</p>}
-            </div>
-            {esAdmin && semana && (
-              <div className="flex flex-wrap items-end gap-2 print:hidden">
-                <label className="text-xs text-stone-500">
-                  Asistentes
-                  <input
-                    key={`${s.id}-${s.pax}`} type="number" min={1} defaultValue={s.pax ?? ""} disabled={ocupado}
-                    onBlur={(e) => {
-                      const pax = Math.round(Number(e.target.value));
-                      if (pax > 0 && pax !== s.pax) void hacer(() => cambiarServicio(lunes, semana, s, { pax }));
-                    }}
-                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                    className="mt-1 block min-h-11 w-24 rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900"
-                  />
-                </label>
-                <label className="text-xs text-stone-500">
-                  Menú
-                  <select
-                    value={s.menu_id ?? ""} disabled={ocupado}
-                    onChange={(e) => void hacer(() => cambiarServicio(lunes, semana, s, { menu_id: e.target.value || null }))}
-                    className="mt-1 block min-h-11 max-w-64 rounded-xl border border-stone-300 bg-white px-2 text-sm text-stone-900"
-                  >
-                    <option value="">Elegir menú…</option>
-                    {semana.menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-                  </select>
-                </label>
-                {/* En los eventos de una orden, las horas salen siempre de la orden. */}
-                {manual && (
-                  <label className="text-xs text-stone-500">
-                    Horas de repetición
-                    <input
-                      key={`${s.id}-${repeticionesDe(s).join()}`} type="text" placeholder="11:30, 13:00" disabled={ocupado}
-                      defaultValue={repeticionesDe(s).join(", ")}
-                      onBlur={(e) => {
-                        const horas = horasEn(e.target.value);
-                        if (horas.join() !== repeticionesDe(s).join()) void hacer(() => cambiarServicio(lunes, semana, s, { repeticiones: horas }));
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                      className="mt-1 block min-h-11 w-36 rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900"
-                    />
-                  </label>
-                )}
-                {manual && (
-                  <button
-                    className={BOTON} disabled={ocupado}
-                    onClick={() => confirm(`¿Eliminar el evento "${nombre}" y su checklist?`) && void hacer(() => eliminarEventoManual(s))}
-                  >
-                    Eliminar
-                  </button>
-                )}
-              </div>
-            )}
+        <section key={s.id} data-evento={nombre} className="tarjeta @container overflow-hidden print:break-inside-avoid">
+          <header className="border-b border-stone-200 border-l-4 border-l-cobre-500 px-4 py-3">
+            <p className="sobretitulo first-letter:uppercase">
+              {fechaLarga(s.fecha)} · {hora(s.hora_inicio)}{s.hora_fin ? `–${hora(s.hora_fin)}` : ""}
+            </p>
+            <h2 className="mt-1 text-xl font-bold leading-tight text-bosque-900">{nombre}</h2>
+            <p className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="chip"><Icono nombre="lugar" className="h-3.5 w-3.5" />{s.sala ?? "Sin salón"}</span>
+              <span className="chip"><Icono nombre="usuarios" className="h-3.5 w-3.5" />{s.pax ?? "?"} pax</span>
+              {turnosDe(s).length > 1 && (
+                <span className="chip chip-cobre !whitespace-normal"><Icono nombre="reloj" className="h-3.5 w-3.5" />Se sirve a las {turnosDe(s).join(" · ")}</span>
+              )}
+            </p>
           </header>
 
+          {esAdmin && semana && (
+            <div className="flex flex-wrap items-end gap-3 border-b border-stone-200 bg-stone-50 px-4 py-2.5 print:hidden">
+              <label className="etiqueta">
+                Asistentes
+                <input
+                  key={`${s.id}-${s.pax}`} type="number" min={1} defaultValue={s.pax ?? ""} disabled={ocupado}
+                  onBlur={(e) => {
+                    const pax = Math.round(Number(e.target.value));
+                    if (pax > 0 && pax !== s.pax) void hacer(() => cambiarServicio(lunes, semana, s, { pax }));
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  className="campo !w-24"
+                />
+              </label>
+              <label className="etiqueta min-w-0">
+                Menú
+                <select
+                  value={s.menu_id ?? ""} disabled={ocupado}
+                  onChange={(e) => void hacer(() => cambiarServicio(lunes, semana, s, { menu_id: e.target.value || null }))}
+                  className="campo max-w-72 !text-sm"
+                >
+                  <option value="">Elegir menú…</option>
+                  {semana.menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </label>
+              {/* En los eventos de una orden, las horas salen siempre de la orden. */}
+              {manual && (
+                <label className="etiqueta">
+                  Horas de repetición
+                  <input
+                    key={`${s.id}-${repeticionesDe(s).join()}`} type="text" placeholder="11:30, 13:00" disabled={ocupado}
+                    defaultValue={repeticionesDe(s).join(", ")}
+                    onBlur={(e) => {
+                      const horas = horasEn(e.target.value);
+                      if (horas.join() !== repeticionesDe(s).join()) void hacer(() => cambiarServicio(lunes, semana, s, { repeticiones: horas }));
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    className="campo !w-36"
+                  />
+                </label>
+              )}
+              {manual && (
+                <button
+                  className={`${BOTON} btn-peligro ml-auto`} disabled={ocupado}
+                  onClick={() => confirm(`¿Eliminar el evento "${nombre}" y su checklist?`) && void hacer(() => eliminarEventoManual(s))}
+                >
+                  Eliminar
+                </button>
+              )}
+            </div>
+          )}
+
           {(s.notas || s.intolerancias) && (
-            <p className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p className="flex gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+              <Icono nombre="alerta" className="mt-0.5 h-4 w-4" />
               {[s.notas, s.intolerancias && `Intolerancias: ${s.intolerancias}`].filter(Boolean).join(" · ")}
             </p>
           )}
 
           {lineas.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-stone-500">
+            <p className="px-4 py-5 text-sm text-stone-500">
               {!s.menu_id ? "Sin menú de coffee asignado." : "Pulsa «Generar hoja» o «Actualizar hoja» para calcular las cantidades."}
               {s.menu_texto ? ` La ODS dice: ${s.menu_texto}.` : ""}
             </p>
           ) : (
             <>
-              <div className={`hidden gap-x-2 border-b border-stone-200 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-stone-500 @xl:grid print:grid ${turnosDe(s).length > 1 ? COLUMNAS_VARIAS : COLUMNAS_UNA}`}>
+              <div className={`hidden gap-x-2 border-b border-stone-200 bg-bosque-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-bosque-800 @xl:grid print:grid ${turnosDe(s).length > 1 ? COLUMNAS_VARIAS : COLUMNAS_UNA}`}>
                 <span>Producto</span><span className="text-right">Cantidad</span><span>Unidad</span><span className="text-right">Hecho</span>
               </div>
               <ul className="divide-y divide-stone-200">
@@ -527,19 +551,20 @@ export default function Coffee() {
                   return (
                     <li
                       key={l.id} data-producto={l.producto}
-                      className={`grid min-h-14 grid-cols-[1fr_auto_2rem_auto] items-center gap-x-2 px-3 py-1 ${varios ? COLUMNAS_VARIAS : COLUMNAS_UNA} ${l.id === fichaId ? "bg-blue-50" : listo ? "bg-emerald-50" : ""}`}
+                      className={`grid min-h-16 grid-cols-[1fr_auto_2rem_auto] items-center gap-x-2 px-4 py-1.5 transition-colors ${varios ? COLUMNAS_VARIAS : COLUMNAS_UNA} ${l.id === fichaId ? "bg-cobre-50" : listo ? "bg-emerald-50" : ""}`}
                     >
                       <span className="min-w-0">
                         {receta ? (
                           <button
                             onClick={() => poner({ ficha: l.id })}
-                            className="flex min-h-12 w-full items-center gap-1 text-left font-semibold text-blue-700 underline underline-offset-4 hover:text-blue-900"
+                            className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-bold text-blue-800 underline underline-offset-4 hover:text-blue-900"
                           >
+                            <Icono nombre="fichas" className="h-4 w-4 print:hidden" />
                             {l.producto} <span aria-hidden>›</span>
                           </button>
                         ) : (
                           <>
-                            <span className="block">{l.producto}</span>
+                            <span className="block text-sm">{l.producto}</span>
                             {l.notas && <span className="block text-xs text-stone-500">{l.notas}</span>}
                           </>
                         )}
@@ -547,8 +572,8 @@ export default function Coffee() {
                           <span className="block text-xs text-stone-500 print:hidden">Receta: {h}/{ts.length} pasos</span>
                         )}
                       </span>
-                      <span className="text-right text-2xl font-semibold tabular-nums @xl:text-xl">{numero(cantidadEfectiva(l))}</span>
-                      <span className="text-sm text-stone-500">{unidadTexto(l.unidad)}</span>
+                      <span className="text-right text-2xl font-bold tabular-nums @xl:text-xl">{numero(cantidadEfectiva(l))}</span>
+                      <span className="text-xs text-stone-500">{unidadTexto(l.unidad)}</span>
                       <span className={`flex flex-wrap gap-2 py-1 @xl:col-span-1 @xl:justify-end print:col-span-1 ${varios ? "col-span-full" : "justify-end"}`}>
                         {checks(l, turnos, varios)}
                       </span>
@@ -588,31 +613,31 @@ function NuevoEvento({
     fecha: lunesDe(hoy) === lunes ? hoy : lunes,
     hora_inicio: "10:00", hora_fin: "10:30", nombre: "", sala: "", pax: 15, menu_id: "", notas: "", repeticiones: "",
   });
-  const campo = "mt-1 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900";
   const poner = <K extends keyof EventoNuevo>(k: K, v: EventoNuevo[K]) => setF((a) => ({ ...a, [k]: v }));
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     alGuardar(f);
   };
   return (
-    <form onSubmit={enviar} className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-sm text-stone-500 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
-      <label>Cliente o evento<input required className={campo} value={f.nombre} onChange={(e) => poner("nombre", e.target.value)} /></label>
-      <label>Salón<input className={campo} value={f.sala} onChange={(e) => poner("sala", e.target.value)} /></label>
-      <label>Fecha<input required type="date" min={lunes} max={sumarDias(lunes, 6)} className={campo} value={f.fecha} onChange={(e) => poner("fecha", e.target.value)} /></label>
-      <label>Asistentes<input required type="number" min={1} className={campo} value={f.pax} onChange={(e) => poner("pax", Number(e.target.value))} /></label>
-      <label>Empieza<input type="time" className={campo} value={f.hora_inicio} onChange={(e) => poner("hora_inicio", e.target.value)} /></label>
-      <label>Termina<input type="time" className={campo} value={f.hora_fin} onChange={(e) => poner("hora_fin", e.target.value)} /></label>
-      <label>Horas de repetición<input className={campo} value={f.repeticiones} onChange={(e) => poner("repeticiones", e.target.value)} placeholder="11:30, 13:00" /></label>
-      <label>Menú
-        <select required className={campo} value={f.menu_id} onChange={(e) => poner("menu_id", e.target.value)}>
-          <option value="">Elegir menú…</option>
-          {menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-        </select>
-      </label>
-      <label>Observaciones<input className={campo} value={f.notas} onChange={(e) => poner("notas", e.target.value)} placeholder="Ej.: Tiene dos repeticiones" /></label>
-      <button disabled={ocupado} className="min-h-11 rounded-xl bg-stone-900 px-4 font-medium text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">
-        Guardar evento
-      </button>
+    <form onSubmit={enviar} className="tarjeta print:hidden">
+      <div className="tarjeta-titulo"><h2>Nuevo evento</h2></div>
+      <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="etiqueta">Cliente o evento<input required className="campo" value={f.nombre} onChange={(e) => poner("nombre", e.target.value)} /></label>
+        <label className="etiqueta">Salón<input className="campo" value={f.sala} onChange={(e) => poner("sala", e.target.value)} /></label>
+        <label className="etiqueta">Fecha<input required type="date" min={lunes} max={sumarDias(lunes, 6)} className="campo" value={f.fecha} onChange={(e) => poner("fecha", e.target.value)} /></label>
+        <label className="etiqueta">Asistentes<input required type="number" min={1} className="campo" value={f.pax} onChange={(e) => poner("pax", Number(e.target.value))} /></label>
+        <label className="etiqueta">Empieza<input type="time" className="campo" value={f.hora_inicio} onChange={(e) => poner("hora_inicio", e.target.value)} /></label>
+        <label className="etiqueta">Termina<input type="time" className="campo" value={f.hora_fin} onChange={(e) => poner("hora_fin", e.target.value)} /></label>
+        <label className="etiqueta">Horas de repetición<input className="campo" value={f.repeticiones} onChange={(e) => poner("repeticiones", e.target.value)} placeholder="11:30, 13:00" /></label>
+        <label className="etiqueta">Menú
+          <select required className="campo" value={f.menu_id} onChange={(e) => poner("menu_id", e.target.value)}>
+            <option value="">Elegir menú…</option>
+            {menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+          </select>
+        </label>
+        <label className="etiqueta sm:col-span-2 lg:col-span-4">Observaciones<input className="campo" value={f.notas} onChange={(e) => poner("notas", e.target.value)} placeholder="Ej.: Tiene dos repeticiones" /></label>
+        <button disabled={ocupado} className="btn btn-primario sm:col-span-2 lg:col-span-4">Guardar evento</button>
+      </div>
     </form>
   );
 }

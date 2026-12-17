@@ -8,6 +8,7 @@ import Usuarios from "./Usuarios";
 import OrdenesServicio from "./OrdenesServicio";
 import HojasProduccion from "./HojasProduccion";
 import Coffee from "./Coffee";
+import Fichas from "./Fichas";
 
 // Rutas que exigen sesión iniciada.
 function Protegida() {
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/panel" element={<Panel />} />
           <Route path="/hojas" element={<HojasProduccion />} />
           <Route path="/coffee" element={<Coffee />} />
+          <Route path="/fichas" element={<Fichas />} />
           <Route element={<SoloAdmin />}>
             <Route path="/admin/ordenes" element={<OrdenesServicio />} />
             <Route path="/admin/usuarios" element={<Usuarios />} />

@@ -4,6 +4,7 @@ import {
   cantidadEfectiva, cantidadIngrediente, fechaCorta, numero, turnosDe, unidadTexto,
   type HojaLinea, type Ingrediente, type Receta, type Seccion, type Servicio, type Tarea,
 } from "./coffeeReglas";
+import { Icono } from "./ui";
 
 const TITULOS: Record<Seccion, string> = { base: "A. Elaboración base", acabado: "B. Decoración y acabado" };
 
@@ -44,25 +45,25 @@ export default function CoffeeFicha({
       aria-label={`Ficha de producción: ${receta.nombre}`}
       className="fixed inset-0 z-40 overflow-y-auto bg-white md:left-auto md:w-[var(--ancho-ficha)] md:border-l md:border-stone-300 md:shadow-2xl print:hidden"
     >
-      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white px-4 pb-3 pt-3">
+      <header className="sticky top-0 z-10 border-b-4 border-cobre-500 bg-bosque-800 px-4 pb-3 pt-3 text-crema">
         <div className="flex items-start gap-3">
           <button
             onClick={alCerrar}
-            className="min-h-12 min-w-12 shrink-0 rounded-xl border border-stone-300 text-xl hover:bg-stone-100"
+            className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20"
             aria-label="Volver a la hoja"
           >
-            ←
+            <Icono nombre="izquierda" />
           </button>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold leading-tight">{receta.nombre}</h2>
-            <p className="text-sm text-stone-500">{evento}</p>
-            <p className="text-sm text-stone-500">
+            <h2 className="text-xl font-bold leading-tight text-white">{receta.nombre}</h2>
+            <p className="text-sm text-bosque-200">{evento}</p>
+            <p className="text-xs text-bosque-200">
               {fechaCorta(servicio.fecha)} · {servicio.pax ?? "?"} asistentes{servicio.sala ? ` · ${servicio.sala}` : ""}
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-3xl font-semibold tabular-nums leading-none">{numero(cantidad)}</p>
-            <p className="text-sm text-stone-500">{unidadTexto(linea.unidad)} a producir</p>
+            <p className="text-3xl font-bold tabular-nums leading-none text-white">{numero(cantidad)}</p>
+            <p className="text-xs text-bosque-200">{unidadTexto(linea.unidad)} a producir</p>
           </div>
         </div>
         {tareas.length > 0 && (
@@ -74,13 +75,13 @@ export default function CoffeeFicha({
               <button
                 onClick={() => setSoloPendientes((v) => !v)}
                 aria-pressed={soloPendientes}
-                className={`min-h-10 rounded-lg border px-3 ${soloPendientes ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300"}`}
+                className={`min-h-10 rounded-lg border px-3 text-xs font-bold ${soloPendientes ? "border-cobre-300 bg-cobre-600 text-white" : "border-white/30"}`}
               >
                 Solo pendientes
               </button>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-stone-200">
-              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(100 * hechasTotal) / tareas.length}%` }} />
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full bg-emerald-300 transition-all" style={{ width: `${(100 * hechasTotal) / tareas.length}%` }} />
             </div>
           </div>
         )}
@@ -88,7 +89,7 @@ export default function CoffeeFicha({
 
       <div className="space-y-6 px-4 py-4 pb-16">
         {receta.aviso && (
-          <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="aviso aviso-alerta">
             <b>Por confirmar.</b> {receta.aviso}
           </p>
         )}
@@ -110,7 +111,7 @@ export default function CoffeeFicha({
           const visibles = soloPendientes ? lista.filter((t) => !estaHecha(t)) : lista;
           return (
             <section key={seccion} data-seccion={seccion} className="space-y-3">
-              <h3 className="border-b-2 border-stone-900 pb-1 text-lg font-semibold">{TITULOS[seccion]}</h3>
+              <h3 className="border-b-2 border-bosque-800 pb-1 text-lg font-bold text-bosque-900">{TITULOS[seccion]}</h3>
               {seccion === "base" && linea.unidad === "ud" && receta.porcion != null && ings.some((i) => i.por === "lote") && (
                 <p className="flex items-baseline justify-between gap-3 rounded-xl bg-stone-100 px-3 py-2">
                   <span>
@@ -142,7 +143,7 @@ export default function CoffeeFicha({
               )}
               {lista.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Checklist</h4>
+                  <h4 className="sobretitulo">Checklist</h4>
                   {visibles.length === 0 && <p className="text-sm text-emerald-700">Todo hecho en este apartado.</p>}
                   {visibles.map((t) => {
                     const hecha = estaHecha(t);

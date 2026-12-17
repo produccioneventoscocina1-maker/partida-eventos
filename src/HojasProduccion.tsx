@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
+import { Cabecera, Icono } from "./ui";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
 type Menu = { id: string; nombre: string; area: string };
@@ -53,7 +55,11 @@ type Bloque = { menu: Menu; parte: number; partes: number; servs: Serv[] };
 export default function HojasProduccion() {
   const { perfil } = useAuth();
   const esAdmin = perfil?.rol === "admin";
-  const [lunes, setLunes] = useState(() => lunesDe(new Date().toISOString().slice(0, 10)));
+  const semanaPedida = useSearchParams()[0].get("semana"); // p. ej. desde el panel o el buscador
+  const [lunes, setLunes] = useState(() => lunesDe(semanaPedida ?? new Date().toISOString().slice(0, 10)));
+  useEffect(() => {
+    if (semanaPedida) setLunes(lunesDe(semanaPedida));
+  }, [semanaPedida]);
   const [menus, setMenus] = useState<Menu[]>([]);
   const [lineas, setLineas] = useState<LineaDB[]>([]);
   const [servs, setServs] = useState<Serv[]>([]);
@@ -284,35 +290,37 @@ export default function HojasProduccion() {
   const lunesSemana = (v: string) => v && setLunes(lunesDe(v));
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Hojas de producción · Eventos</h1>
-          <p className="mt-1 text-sm text-stone-500">Semana del {semanaTexto(lunes)}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setLunes(sumarDias(lunes, -7))} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">← Anterior</button>
-          <input type="date" value={lunes} onChange={(e) => lunesSemana(e.target.value)} className="rounded-lg border border-stone-300 px-2 py-1.5 text-sm" />
-          <button onClick={() => setLunes(sumarDias(lunes, 7))} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Siguiente →</button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <Cabecera
+        sobre="Eventos"
+        titulo="Hojas de producción"
+        acciones={
+          <div className="flex items-center rounded-xl border border-stone-300 bg-white">
+            <button onClick={() => setLunes(sumarDias(lunes, -7))} className="flex min-h-11 min-w-11 items-center justify-center rounded-l-xl hover:bg-bosque-50" aria-label="Semana anterior"><Icono nombre="izquierda" className="h-4 w-4" /></button>
+            <input type="date" value={lunes} aria-label="Ir a la semana de" onChange={(e) => lunesSemana(e.target.value)} className="min-h-11 border-x border-stone-200 bg-transparent px-2 text-sm" />
+            <button onClick={() => setLunes(sumarDias(lunes, 7))} className="flex min-h-11 min-w-11 items-center justify-center rounded-r-xl hover:bg-bosque-50" aria-label="Semana siguiente"><Icono nombre="derecha" className="h-4 w-4" /></button>
+          </div>
+        }
+      >
+        Semana del {semanaTexto(lunes).replace(" AL ", " al ")}
+      </Cabecera>
 
       {msg && (
-        <p className={`rounded-lg border px-3 py-2 text-sm ${msg.tipo === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>{msg.texto}</p>
+        <p role="status" className={`aviso ${msg.tipo === "ok" ? "aviso-ok" : "aviso-error"}`}>{msg.texto}</p>
       )}
       {cargando && <p className="text-sm text-stone-500">Cargando…</p>}
 
       {esAdmin && !cargando && (
-        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
-          <h2 className="font-semibold">Servicios de Eventos de esta semana ({servs.length})</h2>
+        <section className="tarjeta space-y-3 p-4">
+          <h2 className="text-lg font-bold">Servicios de Eventos de esta semana ({servs.length})</h2>
           {servs.length === 0 ? (
             <p className="text-sm text-stone-500">No hay servicios de Eventos guardados para esta semana. Sube las ODS en «Órdenes de servicio» y deja el área en Eventos.</p>
           ) : (
-            <ul className="divide-y divide-stone-100 text-sm">
+            <ul className="divide-y divide-stone-200 text-sm">
               {servs.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <span>{s.fecha.slice(8)}/{s.fecha.slice(5, 7)} {hh(s.hora_inicio)} · {s.ods?.nombre_reserva ?? s.funcion} · {s.pax ?? "?"} pax</span>
-                  <span className={s.menu_id ? "text-stone-500" : "font-medium text-amber-700"}>
+                  <span className={`chip !whitespace-normal ${s.menu_id ? "" : "chip-aviso"}`}>
                     {s.menu_id ? menus.find((m) => m.id === s.menu_id)?.nombre : "sin ficha de menú"}{s.estado === "TEN" ? " · TENTATIVO" : ""}
                   </span>
                 </li>
@@ -320,13 +328,13 @@ export default function HojasProduccion() {
             </ul>
           )}
           {sinFicha.length > 0 && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="aviso aviso-alerta">
               {sinFicha.length} servicio(s) no entran en la hoja porque no tienen ficha de menú o PAX. Corrígelo en «Órdenes de servicio».
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button onClick={generar} disabled={ocupado || bloques.length === 0}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-40">
+            <button onClick={generar} disabled={ocupado || bloques.length === 0} className="btn btn-primario">
+              <Icono nombre="actualizar" className="h-4 w-4" />
               {ocupado ? "Trabajando…" : hoja ? "Volver a calcular la hoja" : "Generar hoja de producción"}
             </button>
             {hoja && (hoja.estado === "aprobada" || hoja.estado === "publicada") && (
@@ -338,28 +346,28 @@ export default function HojasProduccion() {
 
       {hoja && (
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="tarjeta flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
-              <p className="text-sm font-semibold">Hoja versión {hoja.version} · <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{ESTADOS[hoja.estado]}</span></p>
+              <p className="text-sm font-bold">Hoja versión {hoja.version} · <span className={`chip ${hoja.estado === "publicada" ? "chip-ok" : "chip-aviso"}`}>{ESTADOS[hoja.estado]}</span></p>
               {huerfanas && <p className="mt-1 text-xs text-amber-700">Algún servicio de la hoja ya no existe (¿volviste a subir la ODS?). Vuelve a calcular la hoja.</p>}
             </div>
             {esAdmin && (
               <div className="flex flex-wrap gap-2">
-                {hoja.estado === "borrador" && <button disabled={ocupado} onClick={() => cambiarEstado("en_revision")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Enviar a revisión</button>}
-                {hoja.estado === "en_revision" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="rounded-lg bg-stone-900 px-3 py-1.5 text-sm text-white hover:bg-stone-700">Aprobar</button>}
-                {hoja.estado === "aprobada" && <button disabled={ocupado} onClick={() => cambiarEstado("publicada")} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-600">Publicar para cocina</button>}
-                {(hoja.estado === "en_revision" || hoja.estado === "aprobada") && <button disabled={ocupado} onClick={() => cambiarEstado("borrador")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Volver a borrador</button>}
-                {hoja.estado === "publicada" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">Retirar publicación</button>}
+                {hoja.estado === "borrador" && <button disabled={ocupado} onClick={() => cambiarEstado("en_revision")} className="btn">Enviar a revisión</button>}
+                {hoja.estado === "en_revision" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="btn btn-primario">Aprobar</button>}
+                {hoja.estado === "aprobada" && <button disabled={ocupado} onClick={() => cambiarEstado("publicada")} className="btn btn-primario">Publicar para cocina</button>}
+                {(hoja.estado === "en_revision" || hoja.estado === "aprobada") && <button disabled={ocupado} onClick={() => cambiarEstado("borrador")} className="btn">Volver a borrador</button>}
+                {hoja.estado === "publicada" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="btn">Retirar publicación</button>}
               </div>
             )}
           </div>
 
           {hoja.estado === "publicada" && archivos.length > 0 && (
-            <div className="rounded-2xl border border-stone-200 bg-white p-4">
-              <p className="mb-2 text-sm font-semibold">Excel para imprimir</p>
+            <div className="tarjeta p-4">
+              <p className="mb-2 text-sm font-bold">Excel para imprimir</p>
               <ul className="flex flex-wrap gap-2">
                 {archivos.map((n) => (
-                  <li key={n}><button onClick={() => bajarPublicado(n)} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs hover:bg-stone-100">⬇ {n}</button></li>
+                  <li key={n}><button onClick={() => bajarPublicado(n)} className="btn btn-sm"><Icono nombre="descargar" className="h-4 w-4" />{n}</button></li>
                 ))}
               </ul>
             </div>
@@ -368,25 +376,25 @@ export default function HojasProduccion() {
           {bloques.map((b) => {
             const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
             return (
-              <div key={`${b.menu.id}-${b.parte}`} className="rounded-2xl border border-stone-200 bg-white">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
-                  <h3 className="font-semibold">{b.menu.nombre}{b.partes > 1 ? ` · parte ${b.parte} de ${b.partes}` : ""}</h3>
+              <div key={`${b.menu.id}-${b.parte}`} className="tarjeta overflow-hidden">
+                <div className="tarjeta-titulo">
+                  <h3>{b.menu.nombre}{b.partes > 1 ? ` · parte ${b.parte} de ${b.partes}` : ""}</h3>
                   {esAdmin && (
-                    <button onClick={() => bajar(b)} className="rounded-lg border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100">⬇ Descargar Excel</button>
+                    <button onClick={() => bajar(b)} className="btn btn-sm btn-cobre"><Icono nombre="descargar" className="h-4 w-4" />Descargar Excel</button>
                   )}
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="tabla text-sm">
                     <thead>
-                      <tr className="bg-stone-50 text-left text-xs text-stone-600">
-                        <th className="px-3 py-2">Grupo</th><th className="px-3 py-2">Producto</th><th className="px-3 py-2">Ud.</th>
+                      <tr className="text-left align-bottom">
+                        <th>Grupo</th><th>Producto</th><th>Ud.</th>
                         {b.servs.map((s) => (
-                          <th key={s.id} className="min-w-[7rem] px-3 py-2 text-right">
+                          <th key={s.id} className="min-w-[7rem] text-right">
                             {s.fecha.slice(8)}/{s.fecha.slice(5, 7)} {hh(s.hora_inicio)}<br />
-                            <span className="font-normal">{(s.ods?.nombre_reserva ?? s.funcion).slice(0, 22)} · {s.pax} pax</span>
+                            <span className="font-normal normal-case tracking-normal">{(s.ods?.nombre_reserva ?? s.funcion).slice(0, 22)} · {s.pax} pax</span>
                           </th>
                         ))}
-                        <th className="px-3 py-2 text-right">Total</th>
+                        <th className="!bg-cobre-600 text-right">Total</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -400,8 +408,8 @@ export default function HojasProduccion() {
                           return { s, h, cal, fin };
                         });
                         return (
-                          <tr key={l.id} className="border-t border-stone-100">
-                            <td className="px-3 py-1 text-xs text-stone-500">{i === 0 || ls[i - 1].grupo !== l.grupo ? l.grupo : ""}</td>
+                          <tr key={l.id} className="border-t border-stone-200 hover:bg-bosque-50">
+                            <td className="px-3 py-1.5 text-xs font-bold text-bosque-700">{i === 0 || ls[i - 1].grupo !== l.grupo ? l.grupo : ""}</td>
                             <td className="px-3 py-1">{l.componente}</td>
                             <td className="px-3 py-1 text-xs text-stone-500">{l.unidad}</td>
                             {celdas.map(({ s, h, cal, fin }) => (
@@ -417,14 +425,14 @@ export default function HojasProduccion() {
                                       if (!igual && Math.abs(v - fin) < 0.005) return;
                                       guardarCelda(h, igual ? null : v);
                                     }}
-                                    className={`w-24 rounded border px-1 py-0.5 text-right ${h.cantidad_final != null ? "border-amber-400 bg-amber-50" : "border-stone-200"}`}
+                                    className={`min-h-10 w-24 rounded-lg border px-2 text-right tabular-nums ${h.cantidad_final != null ? "border-amber-400 bg-amber-50" : "border-stone-300 bg-white"}`}
                                   />
                                 ) : (
                                   <span className={h?.cantidad_final != null ? "font-medium text-amber-700" : ""}>{fmt(fin)}</span>
                                 )}
                               </td>
                             ))}
-                            <td className="px-3 py-1 text-right font-medium">{fmt(total)}</td>
+                            <td className="bg-stone-50 px-3 py-1.5 text-right font-bold tabular-nums">{fmt(total)}</td>
                           </tr>
                         );
                       })}
@@ -439,22 +447,23 @@ export default function HojasProduccion() {
       )}
 
       {!hoja && !esAdmin && !cargando && (
-        <p className="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-500">Todavía no hay una hoja de producción publicada para esta semana.</p>
+        <p className="vacio">Todavía no hay una hoja de producción publicada para esta semana.</p>
       )}
 
       {esAdmin && (
-        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
-          <h2 className="font-semibold">Plantillas Excel</h2>
+        <section className="tarjeta space-y-3 p-4">
+          <h2 className="text-lg font-bold">Plantillas Excel</h2>
           <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
-          <label className="flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-stone-300 px-4 py-5 text-sm font-medium hover:border-stone-500">
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-6 text-center text-sm font-bold text-bosque-800 hover:border-bosque-500">
+            <Icono nombre="subir" />
             Pulsa aquí y elige los 6 Excel a la vez (se asignan solos a cada menú)
             <input type="file" accept=".xlsx" multiple className="hidden" onChange={(e) => { subirVarias(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
           </label>
           <ul className="divide-y divide-stone-100 text-sm">
             {menus.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{m.nombre} <span className={plantillas.has(m.id) ? "text-emerald-700" : "text-amber-700"}>· {plantillas.has(m.id) ? "subida ✓" : "falta"}</span></span>
-                <label className="cursor-pointer rounded-lg border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100">
+                <span>{m.nombre} <span className={`chip ml-1 ${plantillas.has(m.id) ? "chip-ok" : "chip-aviso"}`}>{plantillas.has(m.id) ? "subida ✓" : "falta"}</span></span>
+                <label className="btn btn-sm cursor-pointer">
                   {plantillas.has(m.id) ? "Reemplazar" : "Subir Excel"}
                   <input type="file" accept=".xlsx" className="hidden" onChange={(e) => { subirPlantilla(m, e.target.files?.[0]); e.target.value = ""; }} />
                 </label>

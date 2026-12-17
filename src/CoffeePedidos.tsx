@@ -13,12 +13,12 @@ export default function CoffeePedidos({ pedidos, porConfirmar, faltan, sinRecuen
   return (
     <div className="space-y-3">
       {faltan.length > 0 && (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="aviso aviso-error">
           <b>Faltan por sumar</b> (sin hoja generada): {faltan.join(" · ")}.
         </p>
       )}
       {porConfirmar.length > 0 && (
-        <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="aviso aviso-alerta">
           Receta por confirmar: {porConfirmar.join(", ")}.
         </p>
       )}
@@ -26,17 +26,17 @@ export default function CoffeePedidos({ pedidos, porConfirmar, faltan, sinRecuen
         <p className="text-sm text-stone-500">Sin recuento en Inventario: el pedido no descuenta lo que ya hay.</p>
       )}
       {!pedidos.length ? (
-        <p className="rounded-2xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">
+        <p className="vacio">
           Todavía no hay nada que pedir esta semana.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">
-          <table className="w-full border-collapse">
+        <div className="tarjeta overflow-x-auto">
+          <table className="tabla">
             <thead>
-              <tr className="border-b border-stone-300 text-xs uppercase tracking-wide text-stone-500">
-                <th scope="col" className="px-2 py-2 text-left font-semibold sm:px-3">Producto</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold sm:px-3">Necesitas</th>
-                <th scope="col" className="bg-stone-100 px-2 py-2 text-right font-semibold text-stone-900 sm:px-3 print:bg-white">Pedir</th>
+              <tr>
+                <th scope="col" className="text-left">Producto</th>
+                <th scope="col" className="text-right">Necesitas</th>
+                <th scope="col" className="!bg-cobre-600 text-right print:!bg-white">Pedir</th>
               </tr>
             </thead>
             <tbody>

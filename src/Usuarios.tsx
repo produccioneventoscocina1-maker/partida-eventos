@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "./auth";
 import { supabase, type Perfil, type Rol } from "./supabase";
+import { Cabecera } from "./ui";
 
 type Aviso = { tipo: "ok" | "error"; texto: string } | null;
 
@@ -53,33 +54,33 @@ function FilaUsuario({
   }
 
   return (
-    <li className="rounded-2xl border border-stone-200 bg-white p-4">
+    <li className="tarjeta p-4">
       <form onSubmit={guardar} className="grid gap-4 md:grid-cols-12 md:items-end">
         <div className="md:col-span-4">
           <p className="mb-1 flex items-center gap-2 text-xs text-stone-400">
             {u.email}
             {!u.activo && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+              <span className="chip chip-aviso">
                 Pendiente
               </span>
             )}
           </p>
-          <label className="block text-sm font-medium">
+          <label className="etiqueta">
             Nombre
             <input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-base outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+              className="campo"
             />
           </label>
         </div>
 
-        <label className="block text-sm font-medium md:col-span-2">
+        <label className="etiqueta md:col-span-2">
           Rol
           <select
             value={rol}
             onChange={(e) => setRol(e.target.value as Rol)}
-            className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base outline-none focus:border-stone-900"
+            className="campo"
           >
             <option value="cocinero">Cocinero</option>
             <option value="admin">Administrador</option>
@@ -87,21 +88,21 @@ function FilaUsuario({
         </label>
 
         <div className="space-y-1 text-sm md:col-span-4">
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-10 items-center gap-2">
             <input
               type="checkbox"
               checked={puede}
               onChange={(e) => setPuede(e.target.checked)}
-              className="h-4 w-4"
+              className="h-5 w-5 shrink-0"
             />
             Puede introducir cantidades a producir
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-10 items-center gap-2">
             <input
               type="checkbox"
               checked={activo}
               onChange={(e) => setActivo(e.target.checked)}
-              className="h-4 w-4"
+              className="h-5 w-5 shrink-0"
             />
             Cuenta activa
           </label>
@@ -110,7 +111,7 @@ function FilaUsuario({
         <div className="md:col-span-2 md:text-right">
           <button
             disabled={guardando}
-            className="w-full rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-60 md:w-auto"
+            className="btn btn-primario w-full md:w-auto"
           >
             {guardando ? "Guardando…" : "Guardar"}
           </button>
@@ -144,22 +145,17 @@ export default function Usuarios() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Usuarios</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Gestiona quién puede entrar y qué puede hacer. Para crear un usuario nuevo, añádelo en
-          Supabase (Authentication → Users → Add user). Aparecerá aquí como{" "}
-          <strong>Pendiente</strong>: actívalo y guarda para darle acceso.
-        </p>
-      </div>
+      <Cabecera sobre="Gestión" titulo="Usuarios">
+        Gestiona quién puede entrar y qué puede hacer. Para crear un usuario nuevo, añádelo en
+        Supabase (Authentication → Users → Add user). Aparecerá aquí como{" "}
+        <strong>Pendiente</strong>: actívalo y guarda para darle acceso.
+      </Cabecera>
 
       {aviso && (
         <p
           role="status"
           className={
-            aviso.tipo === "ok"
-              ? "rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800"
-              : "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            aviso.tipo === "ok" ? "aviso aviso-ok" : "aviso aviso-error"
           }
         >
           {aviso.texto}
