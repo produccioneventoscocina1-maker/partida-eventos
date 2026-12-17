@@ -22,31 +22,33 @@ function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
       <table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-stone-300 text-xs uppercase tracking-wide text-stone-500">
-            <th scope="col" className="sticky left-0 bg-white px-3 py-2 text-left font-semibold">Producto</th>
+            <th scope="col" className="sticky left-0 bg-white px-1.5 py-2 sm:px-3 text-left font-semibold">Producto</th>
+            <th scope="col" className="px-1 py-2 sm:px-2 text-left font-semibold">Und</th>
             {!unDia && dias.map((d) => (
-              <th key={d} scope="col" title={fechaCorta(d)} className="whitespace-nowrap px-3 py-2 text-right font-semibold">{diaCorto(d)}</th>
+              <th key={d} scope="col" title={fechaCorta(d)} className="whitespace-nowrap px-1.5 py-2 sm:px-3 text-right font-semibold">{diaCorto(d)}</th>
             ))}
-            <th scope="col" className="bg-stone-100 px-3 py-2 text-right font-semibold text-stone-900 print:bg-white">{unDia ? diaCorto(dias[0]) : "Total"}</th>
+            <th scope="col" className="bg-stone-100 px-1.5 py-2 sm:px-3 text-right font-semibold text-stone-900 print:bg-white">{unDia ? diaCorto(dias[0]) : "Total"}</th>
           </tr>
         </thead>
         {grupos.map((g) => (
           <tbody key={g.nombre} className="print:break-inside-avoid">
             <tr>
-              <th colSpan={dias.length + 2} scope="colgroup" className="border-b border-stone-200 bg-stone-50 px-3 py-1 text-left text-sm font-semibold">
+              <th colSpan={dias.length + 3} scope="colgroup" className="border-b border-stone-200 bg-stone-50 px-3 py-1 text-left text-sm font-semibold">
                 <span className="sticky left-3">{g.nombre}</span>
               </th>
             </tr>
             {g.filas.map((f) => (
               <tr key={f.nombre + f.unidad} data-total={f.nombre} className="border-b border-stone-200 last:border-0">
-                <th scope="row" className="sticky left-0 bg-white px-3 py-2 text-left font-medium">
-                  {f.nombre} <span className="text-sm font-normal text-stone-500">{unidadTexto(f.unidad)}</span>
+                <th scope="row" className="sticky left-0 bg-white px-1.5 py-2 sm:px-3 text-left font-medium">
+                  {f.nombre}
                 </th>
+                <td className="whitespace-nowrap px-1 py-2 sm:px-2 text-sm text-stone-600">{unidadTexto(f.unidad)}</td>
                 {!unDia && dias.map((d) => (
-                  <td key={d} className="whitespace-nowrap px-3 py-2 text-right text-lg tabular-nums">
+                  <td key={d} className="whitespace-nowrap px-1.5 py-2 sm:px-3 text-right text-base tabular-nums sm:text-lg">
                     {f.porDia[d] ? numero(f.porDia[d]) : <span className="text-stone-300">–</span>}
                   </td>
                 ))}
-                <td className="whitespace-nowrap bg-stone-100 px-3 py-2 text-right text-xl font-semibold tabular-nums print:bg-white">{numero(f.total)}</td>
+                <td className="whitespace-nowrap bg-stone-100 px-1.5 py-2 sm:px-3 text-right text-lg font-semibold tabular-nums sm:text-xl print:bg-white">{numero(f.total)}</td>
               </tr>
             ))}
           </tbody>

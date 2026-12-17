@@ -15,12 +15,12 @@ export interface Grupo { nombre: string; filas: FilaTotal[] }
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
 const GRUPOS: [string, RegExp | null][] = [
   ["Panes", /chapat|flauta|mollete|payesit|focaccia|bagel|tosta|baguette|\bpan\b/i],
-  ["Vasitos y fruta", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
+  ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
   ["Dulces y bollería", /cookie|torrija|dots|muffin|donut|croissant|napolitana|ensaimada|tarta|bizcocho|hojaldre|palmerit|luna|malla de|danesa|tulipa/i],
-  ["Jamón, tortilla y rellenos", /jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
+  ["Rellenos", /jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
   ["Salsas y cremas", null],
 ];
-const ORDEN = ["Panes", "Jamón, tortilla y rellenos", "Dulces y bollería", "Vasitos y fruta", "Salsas y cremas"];
+const ORDEN = ["Panes", "Rellenos", "Dulces y bollería", "Vasitos", "Salsas y cremas"];
 
 /** La fruta se compra: no entra en los totales. Sus gramos se consultan en la ficha, desde la hoja. */
 const SE_COMPRA = /^fruta( de temporada)?$/i;

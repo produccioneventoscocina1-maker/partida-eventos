@@ -260,7 +260,7 @@ export default function Coffee() {
 
   return (
     <div
-      className={`space-y-4 [--ancho-ficha:min(32rem,56vw)] ${abierta ? "md:pr-[var(--ancho-ficha)] print:pr-0" : ""}`}
+      className={`space-y-4 [font-family:Verdana,Geneva,Tahoma,sans-serif] [--ancho-ficha:min(32rem,56vw)] ${abierta ? "md:pr-[var(--ancho-ficha)] print:pr-0" : ""}`}
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
