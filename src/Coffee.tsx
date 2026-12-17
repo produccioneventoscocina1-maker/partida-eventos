@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import CoffeeFicha from "./CoffeeFicha";
+import CoffeeTotales from "./CoffeeTotales";
+import { totalesDeSemana } from "./totalesCoffee";
 import {
   cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, segunOrden, sumarDias, turnosDe, unidadTexto,
   type HojaLinea, type Marca, type Servicio, type Tarea,
@@ -31,6 +33,7 @@ export default function Coffee() {
   const [params, setParams] = useSearchParams();
   const lunes = lunesDe(params.get("semana") ?? hoyIso());
   const fichaId = params.get("ficha");
+  const verTotales = params.get("vista") === "totales";
 
   const [semana, setSemana] = useState<Semana | null>(null);
   const [hechas, setHechas] = useState<Set<string>>(new Set());
@@ -209,6 +212,27 @@ export default function Coffee() {
   const recetaAbierta = lineaAbierta ? semana?.recetas.find((r) => r.id === lineaAbierta.receta_id) : undefined;
   const abierta = !!(lineaAbierta && eventoAbierto && recetaAbierta);
 
+  const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes) : null;
+  const eventoCorto = (e: { nombre: string; s: Servicio }) => `${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})`;
+
+  function descargarTotales() {
+    if (!totales) return;
+    const cabecera = ["Producto", "Unidad", ...totales.dias.map(fechaCorta), "Total"];
+    const fila = (f: (typeof totales.pedir)[number]) =>
+      [f.nombre, unidadTexto(f.unidad), ...totales.dias.map((d) => f.porDia[d] ?? ""), f.total];
+    const filas: (string | number)[][] = [
+      [`Totales de coffee · semana del ${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`],
+      cabecera,
+      ...totales.grupos.flatMap((g) => [[g.nombre], ...g.filas.map(fila)]),
+    ];
+    if (totales.pedir.length) filas.push([], ["Ingredientes para pedir (cantidades limpias)"], cabecera, ...totales.pedir.map(fila));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv(filas)], { type: "text/csv;charset=utf-8" }));
+    a.download = `coffee-totales-${lunes}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   function descargar() {
     // La fecha y los datos del evento van una sola vez, en su cabecera.
     const filas: (string | number)[][] = [];
@@ -240,7 +264,7 @@ export default function Coffee() {
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Coffee · Hoja de producción</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Coffee · {verTotales ? "Totales de la semana" : "Hoja de producción"}</h1>
           <p className="text-sm text-stone-500">
             Semana del {fechaCorta(lunes)} al {fechaCorta(sumarDias(lunes, 6))}
             {semana?.hoja && ` · ${semana.hoja.estado === "publicada" ? "Publicada" : "Borrador (la cocina aún no la ve)"}`}
@@ -267,6 +291,17 @@ export default function Coffee() {
         </div>
       </div>
 
+      <nav className="flex gap-1 rounded-2xl bg-stone-200 p-1 print:hidden" aria-label="Vista">
+        {([["Hoja", null], ["Totales", "totales"]] as const).map(([texto, v]) => (
+          <button
+            key={texto} onClick={() => poner({ vista: v, ficha: null }, true)} aria-pressed={verTotales === !!v}
+            className={`min-h-12 flex-1 rounded-xl text-sm font-semibold ${verTotales === !!v ? "bg-white text-stone-900 shadow" : "text-stone-600"}`}
+          >
+            {texto}
+          </button>
+        ))}
+      </nav>
+
       {semana && (
         <div className="flex flex-wrap gap-2 print:hidden">
           {esAdmin && (
@@ -289,7 +324,7 @@ export default function Coffee() {
           )}
           {semana.lineas.length > 0 && (
             <>
-              <button className={BOTON} onClick={descargar}>Descargar Excel (CSV)</button>
+              <button className={BOTON} onClick={verTotales ? descargarTotales : descargar}>Descargar Excel (CSV)</button>
               <button className={BOTON} onClick={() => window.print()}>Imprimir</button>
             </>
           )}
@@ -309,7 +344,15 @@ export default function Coffee() {
         />
       )}
 
-      {vista && vista.dias.length > 1 && (
+      {verTotales && vista && totales && (
+        <CoffeeTotales
+          {...totales}
+          faltan={vista.eventos.filter((e) => !e.lineas.length).map(eventoCorto)}
+          repetidos={vista.eventos.filter((e) => e.lineas.length && turnosDe(e.s).length > 1).map(eventoCorto)}
+        />
+      )}
+
+      {!verTotales && vista && vista.dias.length > 1 && (
         <nav className="flex gap-2 overflow-x-auto pb-1 print:hidden" aria-label="Días">
           {["", ...vista.dias].map((d) => (
             <button
@@ -322,7 +365,7 @@ export default function Coffee() {
         </nav>
       )}
 
-      {total > 0 && (
+      {!verTotales && total > 0 && (
         <section className="rounded-2xl border border-stone-200 bg-white p-3 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>
@@ -364,7 +407,7 @@ export default function Coffee() {
         </p>
       )}
 
-      {visibles.map(({ s, lineas, nombre, manual }) => (
+      {!verTotales && visibles.map(({ s, lineas, nombre, manual }) => (
         <section key={s.id} data-evento={nombre} className="@container overflow-hidden rounded-2xl border border-stone-200 bg-white print:break-inside-avoid">
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 bg-stone-50 px-3 py-3">
             <div>
