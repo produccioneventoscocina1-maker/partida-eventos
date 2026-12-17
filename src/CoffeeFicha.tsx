@@ -14,13 +14,14 @@ interface Props {
   receta: Receta;
   ingredientes: Ingrediente[];
   tareas: Tarea[];
+  avisoOrden: string | null; // qué dice la orden sobre la decoración, si hace falta contarlo
   hechas: Set<string>; // claves "servicio:tarea"
   alMarcar: (tarea: Tarea, hecha: boolean) => void;
   alCerrar: () => void;
 }
 
 export default function CoffeeFicha({
-  linea, servicio, evento, receta, ingredientes, tareas, hechas, alMarcar, alCerrar,
+  linea, servicio, evento, receta, ingredientes, tareas, avisoOrden, hechas, alMarcar, alCerrar,
 }: Props) {
   const [soloPendientes, setSoloPendientes] = useState(false);
   const cantidad = cantidadEfectiva(linea);
@@ -99,6 +100,8 @@ export default function CoffeeFicha({
             </ul>
           </section>
         )}
+
+        {avisoOrden && <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-600">{avisoOrden}</p>}
 
         {(["base", "acabado"] as Seccion[]).map((seccion) => {
           const ings = ingredientes.filter((i) => i.seccion === seccion);

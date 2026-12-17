@@ -58,6 +58,39 @@ export function cantidadLinea(
 
 export const cantidadEfectiva = (l: HojaLinea): number => Number(l.cantidad_final ?? l.cantidad_calculada ?? 0);
 
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const PALABRAS_COMUNES = new Set(["de", "en", "con", "y", "la", "el", "crema", "cubos", "brunoise", "fresca"]);
+/** "Frutos rojos" -> ["fruto", "rojo"]; "Crema de cacahuetes" -> ["cacahuete"]. */
+const claves = (nombre: string) => sinTildes(nombre).split(/[^a-z0-9]+/)
+  .filter((p) => p && !PALABRAS_COMUNES.has(p)).map((p) => p.replace(/s$/, ""));
+
+/**
+ * De la ficha, deja solo la decoración que pide la orden de servicio en el plato de esa preparación
+ * ("Vasito de chía con frutos rojos" -> solo frutos rojos). La elaboración base no cambia.
+ * Si la orden no tiene ese plato (evento a mano), se muestra todo y se avisa.
+ */
+export function segunOrden(receta: Receta, platos: string[], ingredientes: Ingrediente[], tareas: Tarea[]) {
+  const propios = ingredientes.filter((i) => i.receta_id === receta.id);
+  const suyas = tareas.filter((t) => t.receta_id === receta.id);
+  const adornos = propios.filter((i) => i.seccion === "acabado");
+  const todo = { ingredientes: propios, tareas: suyas, aviso: null as string | null };
+  if (!adornos.length) return todo;
+
+  const clave = claves(receta.nombre).pop() ?? "";
+  const delPlato = platos.map(sinTildes).filter((p) => p.includes(clave));
+  if (!delPlato.length) return { ...todo, aviso: "No consta lo que pide la orden: revisa qué decoración lleva." };
+
+  const nombrado = (texto: string, i: Ingrediente) => claves(i.nombre).every((c) => texto.includes(c));
+  const pedidos = adornos.filter((i) => delPlato.some((p) => nombrado(p, i)));
+  const fuera = adornos.filter((i) => !pedidos.includes(i));
+  return {
+    ingredientes: propios.filter((i) => !fuera.includes(i)),
+    tareas: suyas.filter((t) => t.seccion !== "acabado"
+      || (pedidos.length > 0 && !fuera.some((i) => nombrado(sinTildes(t.texto), i)))),
+    aviso: pedidos.length ? null : "La orden no pide decoración.",
+  };
+}
+
 /** Cantidad de un ingrediente para lo que pide una línea de la hoja. null = "al gusto" o sin dato. */
 export function cantidadIngrediente(
   ing: Ingrediente, receta: Receta, cantidad: number, unidad: Unidad,

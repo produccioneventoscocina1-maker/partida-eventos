@@ -19,6 +19,7 @@ export interface Semana {
   tareas: Tarea[];
   menus: Menu[];
   menuLineas: MenuLinea[];
+  platos: { servicio_id: string; descripcion: string }[];
 }
 
 type Respuesta = { data: unknown; error: { message: string } | null };
@@ -55,8 +56,12 @@ export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Sem
     if (menus.length)
       menuLineas = datos<MenuLinea[]>(await supabase.from("menu_lineas").select("*").in("menu_id", menus.map((m) => m.id)).order("orden"));
   }
+  const idsServicios = listaServicios.map((s) => s.id);
+  const platos = idsServicios.length
+    ? datos<Semana["platos"]>(await supabase.from("servicio_lineas").select("servicio_id,descripcion").in("servicio_id", idsServicios).order("orden"))
+    : [];
   return {
-    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas,
+    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas, platos,
     recetas: datos<Receta[]>(recetas),
     ingredientes: datos<Ingrediente[]>(ingredientes),
     tareas: datos<Tarea[]>(tareas),

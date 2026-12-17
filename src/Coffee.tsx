@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import CoffeeFicha from "./CoffeeFicha";
 import {
-  cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, sumarDias, turnosDe, unidadTexto,
+  cantidadEfectiva, csv, fechaCorta, fechaLarga, hora, horasEn, hoyIso, lunesDe, numero, repeticionesDe, segunOrden, sumarDias, turnosDe, unidadTexto,
   type HojaLinea, type Marca, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import {
@@ -155,7 +155,14 @@ export default function Coffee() {
 
   const vista = useMemo(() => {
     if (!semana) return null;
-    const tareasDe = (l: HojaLinea) => semana.tareas.filter((t) => t.receta_id === l.receta_id);
+    // La ficha de cada línea: la receta, con la decoración que pide la orden de ese servicio.
+    const fichaDe = (l: HojaLinea) => {
+      const receta = semana.recetas.find((r) => r.id === l.receta_id);
+      if (!receta) return null;
+      const platos = semana.platos.filter((p) => p.servicio_id === l.servicio_id).map((p) => p.descripcion);
+      return segunOrden(receta, platos, semana.ingredientes, semana.tareas);
+    };
+    const tareasDe = (l: HojaLinea) => fichaDe(l)?.tareas ?? [];
     const evento = (s: Servicio) => semana.reservas.find((r) => r.id === s.ods_id)?.nombre_reserva ?? s.funcion;
     const eventos = semana.servicios.map((s) => {
       const lineas = semana.lineas.filter((l) => l.servicio_id === s.id).sort((a, b) => a.orden - b.orden);
@@ -164,7 +171,7 @@ export default function Coffee() {
     })
       // La cocina solo ve los eventos que ya están en una hoja publicada.
       .filter((e) => esAdmin || e.lineas.length > 0);
-    return { tareasDe, eventos, dias: [...new Set(eventos.map((e) => e.s.fecha))].sort() };
+    return { fichaDe, tareasDe, eventos, dias: [...new Set(eventos.map((e) => e.s.fecha))].sort() };
   }, [semana, esAdmin]);
 
   const visibles = vista?.eventos.filter((e) => !dia || e.s.fecha === dia) ?? [];
@@ -489,8 +496,9 @@ export default function Coffee() {
           servicio={eventoAbierto!.s}
           evento={eventoAbierto!.nombre}
           receta={recetaAbierta!}
-          ingredientes={semana!.ingredientes.filter((i) => i.receta_id === recetaAbierta!.id)}
+          ingredientes={vista!.fichaDe(lineaAbierta!)!.ingredientes}
           tareas={vista!.tareasDe(lineaAbierta!)}
+          avisoOrden={vista!.fichaDe(lineaAbierta!)!.aviso}
           hechas={hechas}
           alMarcar={(t, v) => void marcar(eventoAbierto!.s.id, t, v)}
           alCerrar={cerrarFicha}
