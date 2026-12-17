@@ -6,9 +6,10 @@ interface Props {
   pedidos: LineaPedido[];
   porConfirmar: string[];
   faltan: string[]; // eventos que todavía no están sumados
+  sinRecuento: boolean;
 }
 
-export default function CoffeePedidos({ pedidos, porConfirmar, faltan }: Props) {
+export default function CoffeePedidos({ pedidos, porConfirmar, faltan, sinRecuento }: Props) {
   return (
     <div className="space-y-3">
       {faltan.length > 0 && (
@@ -20,6 +21,9 @@ export default function CoffeePedidos({ pedidos, porConfirmar, faltan }: Props) 
         <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Receta por confirmar: {porConfirmar.join(", ")}.
         </p>
+      )}
+      {sinRecuento && pedidos.length > 0 && (
+        <p className="text-sm text-stone-500">Sin recuento en Inventario: el pedido no descuenta lo que ya hay.</p>
       )}
       {!pedidos.length ? (
         <p className="rounded-2xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">
@@ -45,7 +49,9 @@ export default function CoffeePedidos({ pedidos, porConfirmar, faltan }: Props) 
                       {numero(p.total)} <span className="text-sm text-stone-500">{unidadTexto(p.unidad)}</span>
                     </td>
                     <td className="whitespace-nowrap bg-stone-100 px-2 py-2.5 text-right sm:px-3 print:bg-white">
-                      {pedir ? (
+                      {pedir && !pedir.cuantos ? (
+                        <span className="text-sm font-semibold text-emerald-700">ya hay</span>
+                      ) : pedir ? (
                         <>
                           <span className="text-xl font-semibold tabular-nums">{pedir.cuantos}</span>{" "}
                           <span className="text-sm text-stone-600">{pedir.envase}</span>

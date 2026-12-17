@@ -1,7 +1,7 @@
 // Totales de la semana (producción, por día) y pedido (lo que hay que comprar).
 import {
   cantidadEfectiva, cantidadIngrediente,
-  type HojaLinea, type Ingrediente, type Receta, type Servicio, type Unidad,
+  type HojaLinea, type Ingrediente, type MenuLinea, type Receta, type Servicio, type Unidad,
 } from "./coffeeReglas";
 
 export interface FilaTotal {
@@ -13,12 +13,35 @@ export interface FilaTotal {
 export interface Grupo { nombre: string; filas: FilaTotal[] }
 /** Cómo llega un producto y cuánto rinde cada envase (tabla formatos_compra, producto en minúsculas). */
 export interface Formato { producto: string; rinde: number; presentacion: string }
-export interface LineaPedido extends FilaTotal { formato?: Formato }
+export interface LineaPedido extends FilaTotal { formato?: Formato; hay: number; minimo: number }
+export interface ProductoPedido { nombre: string; unidad: Unidad }
+/** Recuento de almacén (tabla inventario_coffee), en la unidad base del producto. */
+export interface Existencia { producto: string; unidad: Unidad; hay: number | null; minimo: number | null; contado_at: string | null }
+
+export const claveStock = (nombre: string, unidad: Unidad) => `${nombre.toLowerCase()}|${unidad}`;
+
+/** Un recuento solo se descuenta durante 7 días: después ya no dice lo que hay. */
+export const recuentoReciente = (e?: Existencia) =>
+  e?.hay != null && e.contado_at != null && Date.now() - Date.parse(e.contado_at) < 7 * 86_400_000;
+
+/** Todo lo que se puede llegar a pedir con los menús de coffee. */
+export function catalogoPedido(menuLineas: MenuLinea[], ingredientes: Ingrediente[]): ProductoPedido[] {
+  const mapa = new Map<string, ProductoPedido>();
+  const poner = (nombre: string, unidad: Unidad) => mapa.set(claveStock(nombre, unidad), { nombre, unidad });
+  for (const m of menuLineas) {
+    const propios = ingredientes.filter((i) => i.receta_id === m.receta_id);
+    if (!propios.some((i) => i.seccion === "base")) poner(m.componente, m.unidad);
+    for (const i of propios) poner(i.nombre, i.unidad as Unidad);
+  }
+  return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
 
 /** Envases enteros que hay que pedir: "2 cajas", "9 litros", "1 saco". */
 export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string } | null {
+  const falta = redondear(p.total + p.minimo - p.hay);
+  if (falta <= 0) return { cuantos: 0, envase: "" };
   if (!p.formato) return null;
-  const cuantos = Math.ceil(redondear(p.total / Number(p.formato.rinde)));
+  const cuantos = Math.ceil(redondear(falta / Number(p.formato.rinde)));
   return { cuantos, envase: p.formato.presentacion + (cuantos === 1 ? "" : "s") };
 }
 
@@ -46,7 +69,7 @@ function sumar(mapa: Map<string, FilaTotal>, nombre: string, unidad: Unidad, fec
 }
 
 export function totalesDeSemana(
-  lineas: HojaLinea[], servicios: Servicio[], recetas: Receta[], ingredientes: Ingrediente[], formatos: Formato[] = [],
+  lineas: HojaLinea[], servicios: Servicio[], recetas: Receta[], ingredientes: Ingrediente[], formatos: Formato[] = [], existencias: Existencia[] = [],
 ) {
   const porServicio = new Map(servicios.map((s) => [s.id, s]));
   const productos = new Map<string, FilaTotal>();
@@ -90,8 +113,21 @@ export function totalesDeSemana(
     .map((nombre) => ({ nombre, filas: [...productos.values()].filter((f) => grupoDe(f.nombre) === nombre) }))
     .filter((g) => g.filas.length);
     // Primero lo que ya se sabe cómo pedir.
-  const pedidos: LineaPedido[] = [...pedir.values()]
-    .map((f) => ({ ...f, formato: formatos.find((x) => x.producto === f.nombre.toLowerCase()) }))
+  // Con recuento reciente se descuenta lo que hay, y se repone lo que esté bajo el mínimo aunque no salga esta semana.
+  const stock = new Map(existencias.map((e) => [claveStock(e.producto, e.unidad), e]));
+  for (const [k, e] of stock) {
+    if (recuentoReciente(e) && Number(e.hay) < Number(e.minimo ?? 0) && !pedir.has(k))
+      pedir.set(k, { nombre: e.producto[0].toUpperCase() + e.producto.slice(1), unidad: e.unidad, porDia: {}, total: 0 });
+  }
+  const pedidos: LineaPedido[] = [...pedir]
+    .map(([k, f]) => {
+      const e = stock.get(k);
+      const vale = recuentoReciente(e);
+      return {
+        ...f, formato: formatos.find((x) => x.producto === f.nombre.toLowerCase()),
+        hay: vale ? Number(e!.hay) : 0, minimo: vale ? Number(e!.minimo ?? 0) : 0,
+      };
+    })
     .sort((a, b) => Number(!a.formato) - Number(!b.formato));
-  return { dias: [...dias].sort(), grupos, pedidos, porConfirmar: [...avisos] };
+  return { dias: [...dias].sort(), grupos, pedidos, porConfirmar: [...avisos], sinRecuento: !existencias.some(recuentoReciente) };
 }

@@ -4,7 +4,7 @@ import {
   cantidadLinea, horasEn, segunOrden, sumarDias,
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
-import type { Formato } from "./totalesCoffee";
+import type { Existencia, Formato } from "./totalesCoffee";
 
 export interface Hoja { id: string; estado: string; version: number }
 export interface Reserva { id: string; nombre_reserva: string; documento_id: string | null; numero_contrato: string | null; notas_generales: string | null }
@@ -22,6 +22,7 @@ export interface Semana {
   menuLineas: MenuLinea[];
   platos: { servicio_id: string; descripcion: string }[];
   formatos: Formato[];
+  existencias: Existencia[];
 }
 
 type Respuesta = { data: unknown; error: { message: string } | null };
@@ -64,12 +65,18 @@ export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Sem
     : [];
   // Presentaciones de compra: solo las lee el administrador.
   const formatos = esAdmin ? datos<Formato[]>(await supabase.from("formatos_compra").select("producto,rinde,presentacion")) : [];
+  const existencias = esAdmin ? datos<Existencia[]>(await supabase.from("inventario_coffee").select("producto,unidad,hay,minimo,contado_at")) : [];
   return {
-    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas, platos, formatos,
+    hoja, lineas, servicios: listaServicios, reservas, menus, menuLineas, platos, formatos, existencias,
     recetas: datos<Receta[]>(recetas),
     ingredientes: datos<Ingrediente[]>(ingredientes),
     tareas: datos<Tarea[]>(tareas),
   };
+}
+
+/** Guarda solo lo que cambia (lo que hay o el mínimo), sin pisar el resto de la fila. */
+export async function guardarExistencia(cambio: Partial<Existencia> & { producto: string; unidad: string }): Promise<void> {
+  datos(await supabase.from("inventario_coffee").upsert(cambio, { onConflict: "producto,unidad" }));
 }
 
 export async function cargarMarcas(idsServicios: string[]): Promise<Marca[]> {
