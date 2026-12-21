@@ -11,6 +11,7 @@ const COCINA: Destino[] = [
   { a: "/panel", texto: "Panel", corto: "Panel", icono: "panel" },
   { a: "/coffee", texto: "Coffee", corto: "Coffee", icono: "coffee" },
   { a: "/hojas", texto: "Hojas de producción", corto: "Eventos", icono: "hojas" },
+  { a: "/mesas", texto: "Mesas", corto: "Mesas", icono: "mesas" },
   { a: "/fichas", texto: "Fichas técnicas", corto: "Fichas", icono: "fichas" },
 ];
 const GESTION: Destino[] = [

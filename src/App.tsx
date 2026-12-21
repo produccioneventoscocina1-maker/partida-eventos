@@ -9,6 +9,7 @@ import OrdenesServicio from "./OrdenesServicio";
 import HojasProduccion from "./HojasProduccion";
 import Coffee from "./Coffee";
 import Fichas from "./Fichas";
+import Mesas from "./Mesas";
 import NuevaClave from "./NuevaClave";
 import Cuenta from "./Cuenta";
 
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/panel" element={<Panel />} />
           <Route path="/hojas" element={<HojasProduccion />} />
           <Route path="/coffee" element={<Coffee />} />
+          <Route path="/mesas/:seccion?" element={<Mesas />} />
           <Route path="/fichas" element={<Fichas />} />
           <Route path="/cuenta" element={<Cuenta />} />
           <Route element={<SoloAdmin />}>
