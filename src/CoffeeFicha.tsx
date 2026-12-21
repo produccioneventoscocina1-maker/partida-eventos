@@ -5,6 +5,7 @@ import {
   type HojaLinea, type Ingrediente, type Receta, type Seccion, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import { Icono } from "./ui";
+import { VistaAlergenos } from "./Alergenos";
 
 const TITULOS: Record<Seccion, string> = { base: "A. Elaboración base", acabado: "B. Decoración y acabado" };
 
@@ -88,6 +89,14 @@ export default function CoffeeFicha({
       </header>
 
       <div className="space-y-6 px-4 py-4 pb-16">
+        <section data-alergenos className={`rounded-xl border px-3 py-3 ${receta.alergenos ? "border-stone-200" : "border-amber-300 bg-amber-50"}`}>
+          <h3 className="text-base font-bold">Alérgenos</h3>
+          <VistaAlergenos
+            alergenos={receta.alergenos ?? null}
+            base={ingredientes.filter((i) => i.seccion === "base").map((i) => i.nombre)}
+            topping={ingredientes.filter((i) => i.seccion === "acabado").map((i) => i.nombre)}
+          />
+        </section>
         {receta.aviso && (
           <p className="aviso aviso-alerta">
             <b>Por confirmar.</b> {receta.aviso}

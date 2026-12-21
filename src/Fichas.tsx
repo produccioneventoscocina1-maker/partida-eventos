@@ -230,6 +230,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
         <Alergenos
           recetaId={receta.id} nombre={receta.nombre} alergenos={receta.alergenos ?? null} esAdmin={esAdmin}
+          base={base.map((i) => i.nombre)} topping={acabado.map((i) => i.nombre)}
           alGuardar={(a) => alCambiar(receta.id, a)}
         />
 
@@ -299,7 +300,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
         {acabado.length > 0 && (
           <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
-            <b>Decoración:</b> solo la que pida la orden de servicio (se ve en la ficha del evento, en Coffee). Puede añadir alérgenos que no están marcados arriba.
+            <b>Decoración:</b> solo la que pida la orden de servicio (se ve en la ficha del evento, en Coffee). Mira su etiqueta: puede añadir más alérgenos.
           </p>
         )}
 

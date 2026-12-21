@@ -6,6 +6,7 @@ export type Seccion = "base" | "acabado";
 export interface Receta {
   id: string; nombre: string; porcion: number | null; rendimiento: number | null;
   instrucciones: string | null; observaciones: string | null; aviso: string | null; fuente: string | null;
+  alergenos?: string[] | null; // confirmados; null = todavía sin revisar
 }
 export interface Ingrediente {
   id: string; receta_id: string; seccion: Seccion; orden: number; nombre: string;

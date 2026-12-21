@@ -224,7 +224,7 @@ export default function Coffee() {
 
   const totales = semana ? totalesDeSemana(semana.lineas, semana.servicios, semana.recetas, semana.ingredientes, semana.formatos, INVENTARIO ? semana.existencias : []) : null;
   const catalogo = semana ? catalogoPedido(semana.menuLineas, semana.ingredientes) : [];
-  const sinSumar = vista?.eventos.filter((e) => !e.lineas.length).map((e) => "${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})") ?? [];
+  const sinSumar = vista?.eventos.filter((e) => !e.lineas.length).map((e) => `${e.nombre} (${fechaCorta(e.s.fecha)}, ${hora(e.s.hora_inicio)})`) ?? [];
 
   // Los Excel salen con el mismo diseño que la plantilla "Coffes".
   const totalesExcel = () => ({

@@ -226,15 +226,34 @@ export async function cambiarEstadoHoja(id: string, estado: "borrador" | "public
   );
 }
 
-/** Avisa cuando otro dispositivo cambia algo. Devuelve la función para dejar de escuchar. */
+/** Junta una ráfaga de avisos en uno solo: llama a `fn` una vez, `ms` después del último. */
+function agrupar(fn: () => void, ms: number) {
+  let reloj: number | undefined;
+  return {
+    avisar: () => {
+      window.clearTimeout(reloj);
+      reloj = window.setTimeout(fn, ms);
+    },
+    cancelar: () => window.clearTimeout(reloj),
+  };
+}
+
+/**
+ * Avisa cuando otro dispositivo cambia algo. Devuelve la función para dejar de escuchar.
+ * Al crear una hoja entera llegan decenas de avisos seguidos: se agrupan para recargar una sola vez.
+ */
 export function escucharCambios(alCambiarMarcas: () => void, alCambiarHoja: () => void): () => void {
+  const marcas = agrupar(alCambiarMarcas, 300);
+  const hoja = agrupar(alCambiarHoja, 800);
   const canal = supabase
     .channel("coffee")
-    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_tareas" }, alCambiarMarcas)
-    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_productos" }, alCambiarMarcas)
-    .on("postgres_changes", { event: "*", schema: "public", table: "hoja_lineas" }, alCambiarHoja)
+    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_tareas" }, marcas.avisar)
+    .on("postgres_changes", { event: "*", schema: "public", table: "produccion_productos" }, marcas.avisar)
+    .on("postgres_changes", { event: "*", schema: "public", table: "hoja_lineas" }, hoja.avisar)
     .subscribe();
   return () => {
+    marcas.cancelar();
+    hoja.cancelar();
     void supabase.removeChannel(canal);
   };
 }

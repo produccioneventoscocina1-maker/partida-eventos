@@ -18,7 +18,7 @@ type Cargada = {
   ods: OdsParseada;
   servicios: ServicioPreparado[];
   incluir: boolean;
-  existente: boolean; // ya hay una ODS con el mismo contrato
+  existenteId: string | null; // la ODS ya guardada de esta misma reserva, si la hay
   estado: "pendiente" | "guardando" | "guardada" | "error";
   mensaje?: string;
   verTexto: boolean;
@@ -103,14 +103,20 @@ export default function OrdenesServicio() {
           const lineas = await lineasDePdf(pdf);
           const ods = parsearOds(lineas);
           const servicios = prepararServicios(ods, ref.reglas, ref.equivalencias, ref.menus);
-          let existente = false;
+          // La misma reserva: por número de contrato; si una guardada antes no lo tenía, por nombre y fecha de llegada.
+          let existenteId: string | null = null;
           if (ods.numeroContrato) {
-            const { data } = await supabase.from("ods").select("id").eq("numero_contrato", ods.numeroContrato).maybeSingle();
-            existente = !!data;
+            const { data } = await supabase.from("ods").select("id").eq("numero_contrato", ods.numeroContrato).limit(1);
+            existenteId = data?.[0]?.id ?? null;
+          }
+          if (!existenteId && ods.nombreReserva && ods.fechaLlegada) {
+            const { data } = await supabase.from("ods").select("id").eq("nombre_reserva", ods.nombreReserva)
+              .eq("fecha_llegada", ods.fechaLlegada).not("documento_id", "is", null).limit(1);
+            existenteId = data?.[0]?.id ?? null;
           }
           nuevas.push({
             id: crypto.randomUUID(), archivo, lineas, ods, servicios,
-            incluir: servicios.length > 0, existente, estado: "pendiente", verTexto: false,
+            incluir: servicios.length > 0, existenteId, estado: "pendiente", verTexto: false,
           });
         } catch (e) {
           setError(`No se ha podido leer "${archivo.name}": ${(e as Error).message}`);
@@ -136,8 +142,8 @@ export default function OrdenesServicio() {
     marcar("guardando");
     try {
       // 1. si ya existía esa reserva, se reemplaza
-      if (c.existente && c.ods.numeroContrato) {
-        const { error: e } = await supabase.from("ods").delete().eq("numero_contrato", c.ods.numeroContrato);
+      if (c.existenteId) {
+        const { error: e } = await supabase.from("ods").delete().eq("id", c.existenteId);
         if (e) throw e;
       }
       // 2. el PDF original, en el almacén privado
@@ -234,7 +240,7 @@ export default function OrdenesServicio() {
               <p className="text-xs text-stone-500">
                 {c.ods.cliente} · contrato {c.ods.numeroContrato ?? "—"} · {c.ods.estadoReserva ?? "?"} · {c.servicios.length} servicios
               </p>
-              {c.existente && (
+              {c.existenteId && (
                 <p className="mt-1 text-xs font-medium text-amber-700">Esta reserva ya estaba guardada: se reemplazará por esta versión.</p>
               )}
             </div>

@@ -198,10 +198,13 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
         if (sig && !sig.includes(":") && !/^(Address|Contract)/.test(sig) && sig.length < 12) n += " " + sig;
         res.nombreReserva = limpiarSensible(n);
       }
-      if ((m = l.match(/^(DEF|TEN)\/\w+$/)) && !res.estadoReserva) {
+      // En la ODS real, el número va en «... Contract Number : 1449262» y el estado en «<ciudad> : TEN/TEN».
+      if ((m = l.match(/Contract Number\s*:\s*(\d{5,9})\b/)) && !res.numeroContrato) res.numeroContrato = m[1];
+      if ((m = l.match(/(?:^|:\s*)(DEF|TEN)\/\w+$/)) && !res.estadoReserva) {
         res.estadoReserva = m[1];
+        // Formato antiguo: el número iba solo en la línea anterior.
         const prev = lineas[i - 1] ?? "";
-        if (/^\d{5,9}$/.test(prev)) res.numeroContrato = prev;
+        if (!res.numeroContrato && /^\d{5,9}$/.test(prev)) res.numeroContrato = prev;
       }
       if ((m = l.match(/Arrival\s*:\s*(\d{1,2})\s+(\w+)\s+(\d{4})/)) && !res.fechaLlegada)
         res.fechaLlegada = fechaIso(m[1], m[2], m[3]);
