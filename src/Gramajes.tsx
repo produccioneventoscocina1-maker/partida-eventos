@@ -1,3 +1,4 @@
+import { confirmar } from "./confirmar";
 // Peso de cada pieza o ración. Lo ve toda la cocina; el administrador lo va completando.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { supabase } from "./supabase";
@@ -47,7 +48,7 @@ export default function Gramajes({ esAdmin }: { esAdmin: boolean }) {
   }
 
   async function eliminar(g: Gramaje) {
-    if (!confirm(`¿Eliminar el gramaje de "${g.producto}"?`)) return;
+    if (!(await confirmar({ titulo: "¿Eliminar este gramaje?", texto: g.producto, boton: "Eliminar", peligro: true }))) return;
     const r = await supabase.from("gramajes").delete().eq("id", g.id);
     if (r.error) setError("No se ha podido eliminar: " + r.error.message);
     else await cargar();

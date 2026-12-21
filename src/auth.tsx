@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Perfil } from "./supabase";
+import { borrarCopias, haySinConexion, sesionGuardada } from "./conexion";
 
 type Estado = {
   cargando: boolean;
@@ -31,12 +32,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Importante: dentro de este callback no se hacen consultas a Supabase
     // (puede bloquear el cliente); solo se guarda la sesión.
-    const { data: sub } = supabase.auth.onAuthStateChange((_evento, s) => {
-      if (vivo) setSession(s);
+    const { data: sub } = supabase.auth.onAuthStateChange((evento, s) => {
+      if (!vivo) return;
+      if (evento === "SIGNED_OUT") void borrarCopias();
+      // Sin wifi no se puede renovar el permiso: no se echa a nadie de la sesión por eso.
+      if (!s && evento !== "SIGNED_OUT" && haySinConexion()) return;
+      setSession(s);
     });
 
     supabase.auth.getSession().then(({ data }) => {
-      if (vivo) setSession(data.session);
+      if (!vivo) return;
+      // Sin conexión y con el permiso caducado, se usa el guardado en el dispositivo (solo lectura).
+      setSession(data.session ?? (haySinConexion() ? sesionGuardada<Session>() : null));
     });
 
     return () => {

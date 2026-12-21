@@ -1,3 +1,4 @@
+import { confirmar } from "./confirmar";
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import { fechaCorta, lunesDe } from "./coffeeReglas";
@@ -210,7 +211,11 @@ export default function OrdenesServicio() {
   }
 
   async function eliminar(g: Guardada) {
-    if (!confirm(`¿Eliminar la ODS "${g.nombre_reserva}" y todos sus servicios?`)) return;
+    if (!(await confirmar({
+      titulo: "¿Eliminar esta orden de servicio?",
+      texto: `${g.nombre_reserva ?? "Sin nombre"}. Se borrarán también todos sus servicios.`,
+      boton: "Eliminar", peligro: true,
+    }))) return;
     const { error: e } = await supabase.from("ods").delete().eq("id", g.id);
     if (e) setError("No se ha podido eliminar: " + e.message);
     else cargarGuardadas();

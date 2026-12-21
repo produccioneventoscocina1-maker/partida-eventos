@@ -24,6 +24,7 @@ const TRAZOS = {
   cerrar: "M6 6l12 12M18 6 6 18",
   cocina: "M8 3v7a2 2 0 0 0 2 2v9M8 3v6M12 3v7a2 2 0 0 1-2 2M17 21V3c-2 1-3 4-3 7 0 2 1 3 3 3",
   subir: "M12 16V5M7.500 9 12 4.500 16.500 9M5 20h14",
+  candado: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 15v2",
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

@@ -7,6 +7,26 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [olvido, setOlvido] = useState(false); // pantalla «¿Olvidaste tu clave?»
+  const [enviado, setEnviado] = useState(false);
+
+  async function pedirEnlace(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setEnviando(true);
+    // El enlace del correo vuelve a esta misma web (la dirección debe estar permitida en Supabase).
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + window.location.pathname,
+    });
+    setEnviando(false);
+    if (error && /rate|seconds/i.test(error.message)) {
+      setError("Ya se ha pedido un enlace hace poco. Espera un minuto e inténtalo de nuevo.");
+    } else if (error) {
+      setError("No se ha podido enviar el correo. Inténtalo de nuevo o pídele ayuda al administrador.");
+    } else {
+      setEnviado(true); // se muestra lo mismo exista o no el correo, para no revelar quién tiene cuenta
+    }
+  }
 
   async function entrar(e: FormEvent) {
     e.preventDefault();
@@ -33,7 +53,7 @@ export default function Login() {
           <span className="font-serif text-xl font-bold">Partida Eventos</span>
         </div>
         <div className="max-w-md">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-cobre-300">Cocina profesional</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-cobre-300">Cocina profesional</p>
           <h2 className="mt-3 text-4xl font-bold leading-tight text-white">Producción, fichas y pedidos en un mismo sitio.</h2>
           <ul className="mt-7 space-y-3 text-sm text-bosque-200">
             {([["coffee", "Hojas de coffee con checklist por servicio"], ["fichas", "Fichas técnicas calculadas por raciones"], ["hojas", "Hojas de producción a partir de las órdenes"]] as const).map(([icono, texto]) => (
@@ -53,9 +73,32 @@ export default function Login() {
             <Marca className="mx-auto mb-4 h-16 w-16 lg:hidden" />
             <p className="sobretitulo">Acceso del equipo</p>
             <h1 className="titulo-pagina mt-1">Partida Eventos</h1>
-            <p className="mt-1.5 text-sm text-stone-500">Inicia sesión para continuar</p>
+            <p className="mt-1.5 text-sm text-stone-500">{olvido ? "Te enviamos un enlace para elegir otra clave" : "Inicia sesión para continuar"}</p>
           </div>
 
+          {olvido ? (
+            <form onSubmit={pedirEnlace} className="tarjeta space-y-4 p-6">
+              {error && <p role="alert" className="aviso aviso-error">{error}</p>}
+              {enviado ? (
+                <p role="status" className="aviso aviso-ok">
+                  Si ese correo tiene cuenta, en unos minutos te llegará un enlace para elegir una clave nueva. Mira también en spam.
+                </p>
+              ) : (
+                <>
+                  <label className="etiqueta">
+                    Correo electrónico
+                    <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="campo" />
+                  </label>
+                  <button type="submit" disabled={enviando} className="btn btn-primario w-full">
+                    {enviando ? "Enviando…" : "Enviarme el enlace"}
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => { setOlvido(false); setEnviado(false); setError(null); }} className="btn w-full">
+                Volver a entrar
+              </button>
+            </form>
+          ) : (
           <form onSubmit={entrar} className="tarjeta space-y-4 p-6">
             {error && (
               <p role="alert" className="aviso aviso-error">{error}</p>
@@ -74,7 +117,11 @@ export default function Login() {
             <button type="submit" disabled={enviando} className="btn btn-primario w-full">
               {enviando ? "Entrando…" : "Entrar"}
             </button>
+            <button type="button" onClick={() => { setOlvido(true); setError(null); }} className="block min-h-11 w-full text-center text-sm font-bold text-bosque-700 underline underline-offset-2 hover:text-bosque-900">
+              ¿Olvidaste tu clave?
+            </button>
           </form>
+          )}
 
           <p className="mt-6 text-center text-xs text-stone-500">¿No tienes acceso? Pídeselo al administrador.</p>
         </div>

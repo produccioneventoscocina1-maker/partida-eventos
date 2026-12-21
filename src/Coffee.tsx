@@ -1,3 +1,4 @@
+import { confirmar } from "./confirmar";
 // Hoja de producción semanal de Coffee. Los productos con receta salen en azul y abren su ficha.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -523,7 +524,9 @@ export default function Coffee() {
               {manual && (
                 <button
                   className={`${BOTON} btn-peligro ml-auto`} disabled={ocupado}
-                  onClick={() => confirm(`¿Eliminar el evento "${nombre}" y su checklist?`) && void hacer(() => eliminarEventoManual(s))}
+                  onClick={async () => {
+                    if (await confirmar({ titulo: "¿Eliminar este evento?", texto: `${nombre}. Se borrará también su checklist.`, boton: "Eliminar", peligro: true })) void hacer(() => eliminarEventoManual(s));
+                  }}
                 >
                   Eliminar
                 </button>
@@ -545,7 +548,7 @@ export default function Coffee() {
             </p>
           ) : (
             <>
-              <div className={`hidden gap-x-2 border-b border-stone-200 bg-bosque-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-bosque-800 @xl:grid print:grid ${turnosDe(s).length > 1 ? COLUMNAS_VARIAS : COLUMNAS_UNA}`}>
+              <div className={`hidden gap-x-2 border-b border-stone-200 bg-bosque-50 px-4 py-2 text-xs font-bold uppercase tracking-wide text-bosque-800 @xl:grid print:grid ${turnosDe(s).length > 1 ? COLUMNAS_VARIAS : COLUMNAS_UNA}`}>
                 <span>Producto</span><span className="text-right">Cantidad</span><span>Unidad</span><span className="text-right">Hecho</span>
               </div>
               <ul className="divide-y divide-stone-200">

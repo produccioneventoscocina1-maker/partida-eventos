@@ -57,7 +57,7 @@ function FilaUsuario({
     <li className="tarjeta p-4">
       <form onSubmit={guardar} className="grid gap-4 md:grid-cols-12 md:items-end">
         <div className="md:col-span-4">
-          <p className="mb-1 flex items-center gap-2 text-xs text-stone-400">
+          <p className="mb-1 flex items-center gap-2 text-xs text-stone-500">
             {u.email}
             {!u.activo && (
               <span className="chip chip-aviso">

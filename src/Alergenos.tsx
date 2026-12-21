@@ -1,3 +1,4 @@
+import { confirmar } from "./confirmar";
 // Alérgenos de una receta, con icono. Mientras nadie los confirme se enseñan los que se deducen de los
 // ingredientes, avisando siempre de que puede haber más: «sin confirmar» nunca se presenta como completo.
 import { useState, type FormEvent } from "react";
@@ -106,7 +107,11 @@ export default function Alergenos({ recetaId, nombre, alergenos, base, topping, 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (!marcados) return;
-    if (!marcados.length && !confirm(`¿Confirmas que "${nombre}" no lleva ninguno de los 14 alérgenos?`)) return;
+    if (!marcados.length && !(await confirmar({
+      titulo: `¿"${nombre}" no lleva ningún alérgeno?`,
+      texto: "Se guardará como revisada, sin ninguno de los 14 alérgenos.",
+      boton: "Sí, no lleva ninguno",
+    }))) return;
     const elegidos = ALERGENOS.map((a) => a.nombre).filter((a) => marcados.includes(a));
     setOcupado(true);
     setError("");

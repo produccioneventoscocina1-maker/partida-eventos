@@ -140,7 +140,7 @@ export default function Buscador({ esAdmin, alCerrar }: { esAdmin: boolean; alCe
                   <span className="block truncate text-sm font-bold">{r.titulo}</span>
                   {r.detalle && <span className="block truncate text-xs text-stone-500">{r.detalle}</span>}
                 </span>
-                <Icono nombre="derecha" className="h-4 w-4 text-stone-400" />
+                <Icono nombre="derecha" className="h-4 w-4 text-stone-500" />
               </button>
             </li>
           ))}

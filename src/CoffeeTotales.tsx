@@ -43,7 +43,7 @@ function Tabla({ dias, grupos }: { dias: string[]; grupos: Grupo[] }) {
                 <td className="hidden whitespace-nowrap px-2 py-2 text-sm text-stone-600 sm:table-cell print:table-cell">{unidadTexto(f.unidad)}</td>
                 {!unDia && dias.map((d) => (
                   <td key={d} className="whitespace-nowrap px-1.5 py-2 sm:px-3 text-right text-base tabular-nums sm:text-lg">
-                    {f.porDia[d] ? numero(f.porDia[d]) : <span className="text-stone-300">–</span>}
+                    {f.porDia[d] ? numero(f.porDia[d]) : <span className="text-stone-500">–</span>}
                   </td>
                 ))}
                 <td className="whitespace-nowrap bg-stone-100 px-1.5 py-2 sm:px-3 text-right text-lg font-bold tabular-nums sm:text-xl print:bg-white">{numero(f.total)}</td>

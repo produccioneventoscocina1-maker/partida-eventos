@@ -122,7 +122,7 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
     <div className="grid gap-4 lg:grid-cols-[18rem_1fr] lg:items-start">
       <aside className={`space-y-3 print:hidden ${elegida ? "hidden lg:block" : ""}`}>
         <label className="relative block">
-          <Icono nombre="buscar" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Icono nombre="buscar" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
           <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Receta o ingrediente…" aria-label="Buscar receta o ingrediente" className="campo !mt-0 !pl-10" />
         </label>
         {lista.length === 0 && <p className="vacio">No hay ninguna receta con eso.</p>}
@@ -143,7 +143,7 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
                     <span className="block text-sm font-bold">{r.nombre}</span>
                     <span className="block text-xs text-stone-500">{n} ingredientes{r.porcion ? ` · ${numero(Number(r.porcion))} g/ración` : ""}</span>
                   </span>
-                  <Icono nombre="derecha" className="h-4 w-4 text-stone-400 lg:hidden" />
+                  <Icono nombre="derecha" className="h-4 w-4 text-stone-500 lg:hidden" />
                 </button>
               </li>
             );
@@ -203,7 +203,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
       <header className="bg-bosque-800 p-4 text-crema sm:p-6 print:bg-white print:text-black">
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cobre-300">Ficha técnica</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-cobre-300">Ficha técnica</p>
             <h2 className="mt-1 text-2xl font-bold sm:text-3xl">{receta.nombre}</h2>
           </div>
           <div className="flex shrink-0 gap-2 print:hidden">
@@ -218,7 +218,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
         <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {datosClave.map(([k, v]) => (
             <div key={k} className="rounded-xl bg-white/10 px-3 py-2 print:border print:border-stone-300">
-              <dt className="text-[10px] uppercase tracking-wide text-bosque-200 print:text-black">{k}</dt>
+              <dt className="text-xs uppercase tracking-wide text-bosque-200 print:text-black">{k}</dt>
               <dd className="text-lg font-bold tabular-nums">{v}</dd>
             </div>
           ))}

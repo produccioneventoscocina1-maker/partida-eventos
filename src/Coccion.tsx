@@ -1,3 +1,4 @@
+import { confirmar } from "./confirmar";
 // Tiempos de cocción al horno. Los ve toda la cocina; el administrador los va añadiendo.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { supabase } from "./supabase";
@@ -58,7 +59,7 @@ export default function Coccion({ esAdmin }: { esAdmin: boolean }) {
   }
 
   async function eliminar(c: Coccion) {
-    if (!confirm(`¿Eliminar el tiempo de cocción de "${c.producto}"?`)) return;
+    if (!(await confirmar({ titulo: "¿Eliminar este tiempo de cocción?", texto: c.producto, boton: "Eliminar", peligro: true }))) return;
     const r = await supabase.from("coccion").delete().eq("id", c.id);
     if (r.error) setError("No se ha podido eliminar: " + r.error.message);
     else await cargar();
@@ -109,7 +110,7 @@ export default function Coccion({ esAdmin }: { esAdmin: boolean }) {
           <article key={c.id} className="tarjeta overflow-hidden print:break-inside-avoid" data-coccion={c.producto}>
             <header className="flex items-center justify-between gap-3 bg-bosque-800 px-4 py-4 text-crema print:bg-white print:text-black">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cobre-300">Horneado</p>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-cobre-300">Horneado</p>
                 <h2 className="mt-1 break-words text-2xl font-bold">{c.producto}</h2>
               </div>
               {c.temperatura != null && <p className="shrink-0 text-3xl font-bold tabular-nums">{c.temperatura} °C</p>}
