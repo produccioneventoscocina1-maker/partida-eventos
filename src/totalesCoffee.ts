@@ -47,13 +47,17 @@ export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string; sob
 
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
 const GRUPOS: [string, RegExp | null][] = [
+  ["Saludables", /tostas? de arroz/i],
   ["Panes", /chapat|flauta|mollete|payesit|focaccia|bagel|tosta|baguette|\bpan\b/i],
   ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
-  ["Dulces y bollería", /cookie|torrija|dots|muffin|donut|croissant|napolitana|ensaimada|tarta|bizcocho|hojaldre|palmerit|luna|malla de|danesa|tulipa/i],
-  ["Rellenos", /jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
+  ["Muffins", /muffin/i],
+  ["Tarta", /tarta|bizcocho/i],
+  ["Bocados salados", /malla de|quiche/i],
+  ["Bollería", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|tulipa|bretzel|suso|capricho|caprice/i],
+  ["Rellenos", /relleno|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
   ["Salsas y cremas", null],
 ];
-const ORDEN = ["Panes", "Rellenos", "Dulces y bollería", "Vasitos", "Salsas y cremas"];
+const ORDEN = ["Panes", "Rellenos", "Bollería", "Tarta", "Muffins", "Bocados salados", "Saludables", "Vasitos", "Salsas y cremas"];
 
 /** La fruta se compra: no entra en los totales de producción, solo en el pedido. */
 const SE_COMPRA = /^fruta( de temporada)?$/i;
