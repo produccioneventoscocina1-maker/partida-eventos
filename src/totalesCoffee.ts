@@ -49,15 +49,15 @@ export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string; sob
 const GRUPOS: [string, RegExp | null][] = [
   ["Saludables", /tostas? de arroz/i],
   ["Panes", /chapat|flauta|mollete|payesit|focaccia|bagel|tosta|baguette|\bpan\b/i],
+  // Clasificación de los extras según el PDF «coffes clasificación de extras» (22-12).
+  ["Tarta y muffins", /muffin|bizcocho|tarta|tulipa/i],
+  ["Bollería salada", /malla de|quiche/i],
+  ["Bollería dulce", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|bretzel|suso|capricho|caprice|sneken/i],
   ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
-  ["Muffins", /muffin/i],
-  ["Tarta", /tarta|bizcocho/i],
-  ["Bocados salados", /malla de|quiche/i],
-  ["Bollería", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|tulipa|bretzel|suso|capricho|caprice/i],
   ["Rellenos", /relleno|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
   ["Salsas y cremas", null],
 ];
-const ORDEN = ["Panes", "Rellenos", "Bollería", "Tarta", "Muffins", "Bocados salados", "Saludables", "Vasitos", "Salsas y cremas"];
+const ORDEN = ["Panes", "Rellenos", "Bollería salada", "Bollería dulce", "Tarta y muffins", "Saludables", "Vasitos", "Salsas y cremas"];
 
 /** La fruta se compra: no entra en los totales de producción, solo en el pedido. */
 const SE_COMPRA = /^fruta( de temporada)?$/i;
