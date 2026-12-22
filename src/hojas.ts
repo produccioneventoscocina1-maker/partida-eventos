@@ -67,7 +67,7 @@ function fechaCorta(iso: string) {
 
 export async function rellenarPlantilla(
   plantilla: ArrayBuffer | Uint8Array,
-  opciones: { semanaTexto: string; columnas: ColumnaServicio[]; lineas: LineaMenu[] },
+  opciones: { semanaTexto: string; columnas: ColumnaServicio[]; lineas: LineaMenu[]; filasOcultas?: number[] },
 ): Promise<Uint8Array> {
   if (opciones.columnas.length > 4) throw new Error("Una plantilla admite como máximo 4 servicios.");
   const zip = await JSZip.loadAsync(plantilla);
@@ -92,6 +92,12 @@ export async function rellenarPlantilla(
       xml = ponerResultado(xml, `${COL_TOTAL[k]}${l.fila}`, fin, Math.abs(fin - cal) > 1e-9);
     });
     xml = ponerResultado(xml, `M${l.fila}`, total, false);
+  }
+
+  // Filas de platos que no se producen (otra temporada): ocultas, así no salen al imprimir.
+  for (const n of opciones.filasOcultas ?? []) {
+    xml = xml.replace(new RegExp(`<row r="${n}"([^>]*?)(/?)>`), (m, attrs: string, cierre: string) =>
+      /\bhidden=/.test(attrs) ? m : `<row r="${n}"${attrs} hidden="1"${cierre}>`);
   }
 
   zip.file(ruta, xml);

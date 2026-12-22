@@ -258,7 +258,9 @@ export default function HojasProduccion() {
       }
       return { fecha: s.fecha, horaInicio: hh(s.hora_inicio), evento: s.ods?.nombre_reserva ?? s.funcion, pax: s.pax ?? 0, finales, calculadas };
     });
-    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm });
+    // Fila oculta si ningún servicio de la hoja produce ese plato (es de la otra temporada).
+    const filasOcultas = ls.filter((l) => b.servs.length > 0 && b.servs.every((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.fila_plantilla!);
+    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm, filasOcultas });
     const parte = b.partes > 1 ? ` parte ${b.parte}` : "";
     return { nombre: nombreArchivo(`${b.menu.nombre} - semana ${lunes}${parte}`) + ".xlsx", datos };
   }
