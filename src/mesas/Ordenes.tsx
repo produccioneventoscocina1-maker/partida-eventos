@@ -27,21 +27,13 @@ function Lista({ j, esAdmin, recargar, fallo, abrir }: PropsPanel & { abrir: (id
     try { await crearMesaDeOrden(j.fecha, c, j.elaboraciones); setCandidatos((x) => x && x.filter((y) => y.clave !== c.clave)); await recargar(); } catch (e) { fallo(e); }
     setOcupado(false);
   };
-  const nueva = async () => {
-    try {
-      const [m] = await insertar<Mesa>("mesas", { fecha: j.fecha, nombre: `Mesa ${j.mesas.length + 1}`, adultos: 0, ninos: 0 });
-      await recargar();
-      abrir(m.id);
-    } catch (e) { fallo(e); }
-  };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <p className="text-sm text-stone-600">Cada mesa tiene su ficha con cóctel, entrantes, principales, postres y observaciones.</p>
+        <p className="text-sm text-stone-600">Cada mesa viene de una orden de servicio y tiene su ficha con cóctel, entrantes, principales, postres y observaciones.</p>
         <div className="flex flex-wrap gap-2">
-          {esAdmin && <button className="btn" onClick={buscar}>Traer de las órdenes de servicio</button>}
-          {esAdmin && <button className="btn btn-primario" onClick={nueva}>+ Nueva mesa</button>}
+          {esAdmin && <button className="btn btn-primario" onClick={buscar}>Traer de las órdenes de servicio</button>}
           <Imprimir />
         </div>
       </div>
@@ -50,7 +42,7 @@ function Lista({ j, esAdmin, recargar, fallo, abrir }: PropsPanel & { abrir: (id
         <section className="tarjeta p-4 print:hidden">
           <h2 className="text-lg font-bold">Órdenes de servicio del día que aún no son mesa</h2>
           {!candidatos.length ? (
-            <p className="mt-2 text-sm text-stone-500">No hay más servicios este día en la aplicación (los coffees no se incluyen). Si la orden es un PDF escaneado como imagen, la aplicación no puede leerla: crea la mesa a mano con «Nueva mesa».</p>
+            <p className="mt-2 text-sm text-stone-500">No hay más servicios este día en la aplicación (los coffees no se incluyen). Sube las órdenes en <Link to="/admin/ordenes" className="font-bold text-bosque-700 underline">Gestión → Órdenes de servicio</Link> y vuelve aquí.</p>
           ) : (
             <ul className="mt-3 divide-y divide-stone-200">
               {candidatos.map((c) => (
@@ -64,7 +56,7 @@ function Lista({ j, esAdmin, recargar, fallo, abrir }: PropsPanel & { abrir: (id
         </section>
       )}
 
-      {!j.mesas.length ? <Vacio>Este día no tiene mesas.</Vacio> : (
+      {!j.mesas.length ? <Vacio>Este día no tiene mesas. Las mesas salen de las órdenes de servicio: súbelas en Gestión → Órdenes de servicio.</Vacio> : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {j.mesas.map((m) => {
             const t = totalMesa(m);

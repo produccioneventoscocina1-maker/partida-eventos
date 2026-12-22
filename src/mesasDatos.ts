@@ -23,7 +23,10 @@ export interface Pendiente { id: string; fecha: string | null; texto: string; de
 export interface Jornada {
   fecha: string;
   nombre: string;
+  /** Solo las mesas que vienen de una orden de servicio subida en Gestión. */
   mesas: Mesa[];
+  /** Mesas del día que no tienen orden de servicio en la aplicación (no se enseñan). */
+  sinOrden: number;
   platos: Plato[];
   elaboraciones: Elaboracion[];
   recetas: Receta[];
@@ -47,7 +50,11 @@ export async function cargarJornada(fecha: string): Promise<Jornada> {
     supabase.from("mesa_seguimiento").select("*").eq("fecha", fecha),
     supabase.from("mesa_pendientes").select("*").eq("fecha", fecha).order("created_at"),
   ]);
-  const mesas = datos<Mesa[]>(mesasR);
+  const todas = datos<Mesa[]>(mesasR);
+  await vincularConOrdenes(fecha, todas);
+  // Mesas se alimenta de Gestión → Órdenes de servicio: sin orden subida, la mesa no se ve.
+  const mesas = todas.filter((m) => m.servicio_id);
+  const sinOrden = todas.length - mesas.length;
   const ids = mesas.map((m) => m.id);
   const carros = datos<Carro[]>(carR);
   const [platosR, logR, fotR, linR] = await Promise.all([
@@ -59,7 +66,7 @@ export async function cargarJornada(fecha: string): Promise<Jornada> {
   return {
     fecha,
     nombre: datos<{ nombre: string }[]>(jorR)[0]?.nombre ?? "",
-    mesas, carros,
+    mesas, sinOrden, carros,
     platos: datos<Plato[]>(platosR),
     elaboraciones: datos<Elaboracion[]>(elabR),
     recetas: datos<Receta[]>(recR),
@@ -72,11 +79,43 @@ export async function cargarJornada(fecha: string): Promise<Jornada> {
   };
 }
 
-/** Días que ya tienen mesas o una jornada creada, del más reciente al más antiguo. */
+const sinTildes = (s: string | null) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Ata cada mesa sin orden a su orden de servicio (mismo número de contrato, mismo día y, si hay varias, misma sala).
+ * Así, si se vuelve a subir una orden (que sustituye a la anterior), la mesa recupera su vínculo sola.
+ * Solo el administrador puede guardar el vínculo; para los demás no pasa nada.
+ */
+async function vincularConOrdenes(fecha: string, mesas: Mesa[]): Promise<void> {
+  const libres = mesas.filter((m) => !m.servicio_id && m.contrato);
+  if (!libres.length) return;
+  try {
+    const ods = datos<{ id: string; numero_contrato: string | null }[]>(
+      await supabase.from("ods").select("id,numero_contrato").in("numero_contrato", [...new Set(libres.map((m) => m.contrato as string))]),
+    );
+    if (!ods.length) return;
+    const sv = datos<{ id: string; ods_id: string; sala: string | null; menu_texto: string | null; area: string | null }[]>(
+      await supabase.from("servicios").select("id,ods_id,sala,menu_texto,area").eq("fecha", fecha).in("ods_id", ods.map((o) => o.id)).order("hora_inicio"),
+    );
+    for (const m of libres) {
+      const odsId = ods.find((o) => o.numero_contrato === m.contrato)?.id;
+      const delContrato = sv.filter((s) => s.ods_id === odsId && s.area !== "coffees");
+      const adultos = delContrato.filter((s) => !esMenuInfantil(s.menu_texto));
+      const elegido = adultos.find((s) => sinTildes(s.sala) === sinTildes(m.sala)) ?? adultos[0] ?? delContrato[0];
+      if (!elegido) continue;
+      const r = await supabase.from("mesas").update({ servicio_id: elegido.id }).eq("id", m.id);
+      if (!r.error) m.servicio_id = elegido.id;
+    }
+  } catch {
+    // Sin permiso o sin red: la mesa sigue sin enseñarse hasta que se pueda vincular.
+  }
+}
+
+/** Días con órdenes de servicio subidas en Gestión (salvo coffees) o con mesas ya vinculadas, del más reciente al más antiguo. */
 export async function fechasConMesas(): Promise<string[]> {
   const [a, b] = await Promise.all([
-    supabase.from("mesas").select("fecha").order("fecha", { ascending: false }).limit(300),
-    supabase.from("mesa_jornadas").select("fecha").order("fecha", { ascending: false }).limit(100),
+    supabase.from("mesas").select("fecha").not("servicio_id", "is", null).order("fecha", { ascending: false }).limit(300),
+    supabase.from("servicios").select("fecha").neq("area", "coffees").order("fecha", { ascending: false }).limit(300),
   ]);
   const todas = [...datos<{ fecha: string }[]>(a), ...datos<{ fecha: string }[]>(b)].map((x) => x.fecha);
   return [...new Set(todas)].sort().reverse();

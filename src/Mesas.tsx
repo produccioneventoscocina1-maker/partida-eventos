@@ -153,7 +153,11 @@ export default function Mesas() {
           )}
           {vacio && esAdmin && (
             <div className="tarjeta p-4 text-sm print:hidden">
-              <p>Este día todavía no tiene mesas. Puedes crearlas en <NavLink to="/mesas/ordenes" className="font-bold text-bosque-700 underline">Órdenes de producción</NavLink>, a mano o trayéndolas de las órdenes de servicio.</p>
+              <p>
+                Este día todavía no tiene mesas. Mesas se alimenta de las órdenes de servicio: súbelas en <NavLink to="/admin/ordenes" className="font-bold text-bosque-700 underline">Gestión → Órdenes de servicio</NavLink> y
+                luego tráelas desde <NavLink to="/mesas/ordenes" className="font-bold text-bosque-700 underline">Órdenes</NavLink>.
+                {panel.j.sinOrden > 0 && ` Hay ${panel.j.sinOrden} ${panel.j.sinOrden === 1 ? "mesa guardada" : "mesas guardadas"} de este día que se ${panel.j.sinOrden === 1 ? "verá" : "verán"} en cuanto subas su orden de servicio.`}
+              </p>
               {!panel.j.elaboraciones.length && (
                 <button
                   className="btn btn-cobre mt-3"
