@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
 import { Cabecera, Icono } from "./ui";
+import { gruposFueraDeTemporada } from "./servicios";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
 type Menu = { id: string; nombre: string; area: string };
@@ -63,6 +64,7 @@ export default function HojasProduccion() {
   const [menus, setMenus] = useState<Menu[]>([]);
   const [lineas, setLineas] = useState<LineaDB[]>([]);
   const [servs, setServs] = useState<Serv[]>([]);
+  const [platosOds, setPlatosOds] = useState<Record<string, string[]>>({});
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const [hls, setHls] = useState<HL[]>([]);
   const [plantillas, setPlantillas] = useState<Set<string>>(new Set());
@@ -89,6 +91,15 @@ export default function HojasProduccion() {
       setMenus((m.data ?? []) as Menu[]);
       setLineas(l.map((x) => ({ ...x, cantidad_por_pax: Number(x.cantidad_por_pax), porcentaje: Number(x.porcentaje), divisor: Number(x.divisor) })));
       setServs((s.data ?? []) as unknown as Serv[]);
+      // Platos que dice la orden (para elegir verano/invierno según la fecha).
+      const ids = ((s.data ?? []) as unknown as Serv[]).map((x) => x.id);
+      const pl: Record<string, string[]> = {};
+      if (ids.length) {
+        const sl = await supabase.from("servicio_lineas").select("servicio_id,descripcion,orden").in("servicio_id", ids).order("orden");
+        if (sl.error) throw sl.error;
+        for (const r of sl.data ?? []) (pl[r.servicio_id as string] ??= []).push(r.descripcion as string);
+      }
+      setPlatosOds(pl);
 
       const h = await supabase.from("hojas_produccion").select("*").eq("semana_inicio", lunes).eq("area", "eventos")
         .order("version", { ascending: false }).limit(1);
@@ -130,6 +141,20 @@ export default function HojasProduccion() {
     return out;
   }, [menus, servs]);
 
+  // Platos de la otra temporada (otoño e invierno = invierno; primavera y verano = verano): cantidad 0.
+  const fuera = useMemo(() => {
+    const out = new Set<string>();
+    for (const s of servs) {
+      if (!s.menu_id) continue;
+      const ls = lineas.filter((l) => l.menu_id === s.menu_id);
+      const gs = gruposFueraDeTemporada(s.fecha, platosOds[s.id] ?? [], [...new Set(ls.map((l) => l.grupo))]);
+      if (gs.size) for (const l of ls) if (l.grupo && gs.has(l.grupo)) out.add(`${s.id}|${l.id}`);
+    }
+    return out;
+  }, [servs, lineas, platosOds]);
+  const calc = (s: Serv, l: LineaDB) =>
+    fuera.has(`${s.id}|${l.id}`) ? 0 : calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+
   const sinFicha = servs.filter((s) => !s.menu_id || !(s.pax && s.pax > 0));
   const hlMap = useMemo(() => {
     const m = new Map<string, HL>();
@@ -160,10 +185,11 @@ export default function HojasProduccion() {
         const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
         for (const s of b.servs) {
           for (const l of ls) {
+            if (fuera.has(`${s.id}|${l.id}`)) continue; // plato de la otra temporada: se omite
             filas.push({
               hoja_id: h.data.id, servicio_id: s.id, menu_linea_id: l.id, fecha: s.fecha, grupo: l.grupo,
               producto: l.componente, unidad: l.unidad, pax: s.pax,
-              cantidad_calculada: calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor }),
+              cantidad_calculada: calc(s, l),
               orden: l.fila_plantilla ?? l.orden,
             });
           }
@@ -226,7 +252,7 @@ export default function HojasProduccion() {
       const calculadas: Record<number, number> = {};
       for (const l of ls) {
         const h = hlMap.get(`${s.id}|${l.id}`);
-        const cal = h?.cantidad_calculada ?? calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+        const cal = h?.cantidad_calculada ?? calc(s, l);
         calculadas[l.fila_plantilla!] = cal;
         finales[l.fila_plantilla!] = h?.cantidad_final ?? cal;
       }
@@ -374,7 +400,10 @@ export default function HojasProduccion() {
           )}
 
           {bloques.map((b) => {
-            const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+            const todas = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+            // Se omiten los platos de la otra temporada (si ningún servicio de la hoja los produce, ni se enseñan).
+            const ls = todas.filter((l) => !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)));
+            const omitidosGrupos = [...new Set(todas.filter((l) => b.servs.some((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.grupo))].filter(Boolean);
             return (
               <div key={`${b.menu.id}-${b.parte}`} className="tarjeta overflow-hidden">
                 <div className="tarjeta-titulo">
@@ -383,6 +412,9 @@ export default function HojasProduccion() {
                     <button onClick={() => bajar(b)} className="btn btn-sm btn-cobre"><Icono nombre="descargar" className="h-4 w-4" />Descargar Excel</button>
                   )}
                 </div>
+                {omitidosGrupos.length > 0 && (
+                  <p className="px-4 pb-2 text-xs text-stone-600">Omitido por la temporada de la fecha (21 mar–21 sep = verano; 22 sep–20 mar = invierno): {omitidosGrupos.join(", ")}.</p>
+                )}
                 <div className="overflow-x-auto">
                   <table className="tabla text-sm">
                     <thead>
@@ -401,20 +433,23 @@ export default function HojasProduccion() {
                       {ls.map((l, i) => {
                         let total = 0;
                         const celdas = b.servs.map((s) => {
-                          const h = hlMap.get(`${s.id}|${l.id}`);
-                          const cal = h?.cantidad_calculada ?? calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
-                          const fin = h?.cantidad_final ?? cal;
+                          const omitida = fuera.has(`${s.id}|${l.id}`);
+                          const h = omitida ? undefined : hlMap.get(`${s.id}|${l.id}`);
+                          const cal = h?.cantidad_calculada ?? calc(s, l);
+                          const fin = omitida ? 0 : h?.cantidad_final ?? cal;
                           total += fin;
-                          return { s, h, cal, fin };
+                          return { s, h, cal, fin, omitida };
                         });
                         return (
                           <tr key={l.id} className="border-t border-stone-200 hover:bg-bosque-50">
                             <td className="px-3 py-1.5 text-xs font-bold text-bosque-700">{i === 0 || ls[i - 1].grupo !== l.grupo ? l.grupo : ""}</td>
                             <td className="px-3 py-1">{l.componente}</td>
                             <td className="px-3 py-1 text-xs text-stone-500">{l.unidad}</td>
-                            {celdas.map(({ s, h, cal, fin }) => (
+                            {celdas.map(({ s, h, cal, fin, omitida }) => (
                               <td key={s.id} className="px-3 py-1 text-right">
-                                {editable && h ? (
+                                {omitida ? (
+                                  <span className="text-stone-400">—</span>
+                                ) : editable && h ? (
                                   <input
                                     key={`${h.id}-${fin}`} type="number" step="any" defaultValue={Math.round(fin * 100) / 100}
                                     onBlur={(e) => {

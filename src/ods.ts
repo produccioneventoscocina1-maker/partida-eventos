@@ -108,7 +108,8 @@ function esSubtitulo(l: string): boolean {
 
 function pareceSala(l: string): boolean {
   const t = l.trim();
-  return t.length >= 3 && /^[A-ZÁÉÍÓÚÑ\- ]+$/.test(t) && !esSubtitulo(t);
+  // Hay salas con número ("DUQUE 2"); pero «12 COFFEE BREAK…» (pax + menú) no es una sala.
+  return t.length >= 3 && /^[A-ZÁÉÍÓÚÑ0-9\- ]+$/.test(t) && /[A-ZÁÉÍÓÚÑ]/.test(t) && !/^\d+\s/.test(t) && !esSubtitulo(t);
 }
 
 const PALABRAS_CONTINUACION = new Set([
@@ -379,21 +380,36 @@ function nuevoServicio(
   let funcionSala = t;
   let paxAgenda: number | null = null;
   let montaje = "";
-  const m = t.match(/^(.*?)\s+(\d{1,4})\s*(.*)$/);
-  if (m) {
-    funcionSala = m[1];
-    paxAgenda = Number(m[2]);
-    montaje = m[3].replace(/^H\d+\s*/, "").trim();
-  }
-  let funcion = funcionSala;
+  let funcion = "";
   let sala = "";
-  const nf = normalizar(funcionSala);
+  // 1) Sala conocida seguida del número de personas: así «DUQUE 2 12» es la sala DUQUE 2 con 12 pax, no 2 pax.
   for (const s of salas) {
-    const ns = normalizar(s);
-    if (nf.endsWith(ns) && nf.length > ns.length) {
+    const mm = t.match(new RegExp(`^(.+?)\\s+${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(\\d{1,4})\\b\\s*(.*)$`, "i"));
+    if (mm) {
+      funcion = mm[1].trim();
       sala = s;
-      funcion = funcionSala.slice(0, funcionSala.length - s.length).trim();
+      paxAgenda = Number(mm[2]);
+      montaje = mm[3].replace(/^H\d+\s*/, "").trim();
       break;
+    }
+  }
+  // 2) Si no, el primer número es el de personas y la sala se reconoce al final del nombre.
+  if (!sala) {
+    const m = t.match(/^(.*?)\s+(\d{1,4})\s*(.*)$/);
+    if (m) {
+      funcionSala = m[1];
+      paxAgenda = Number(m[2]);
+      montaje = m[3].replace(/^H\d+\s*/, "").trim();
+    }
+    funcion = funcionSala;
+    const nf = normalizar(funcionSala);
+    for (const s of salas) {
+      const ns = normalizar(s);
+      if (nf.endsWith(ns) && nf.length > ns.length) {
+        sala = s;
+        funcion = funcionSala.slice(0, funcionSala.length - s.length).trim();
+        break;
+      }
     }
   }
   return {

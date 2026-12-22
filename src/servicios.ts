@@ -56,6 +56,46 @@ export function buscarMenu(menuTexto: string, eq: Equivalencia[]): Equivalencia 
   return mejor;
 }
 
+export type Temporada = "verano" | "invierno";
+
+/** Del 21 de marzo al 21 de septiembre es «verano» (primavera y verano); del 22 de septiembre al 20 de marzo, «invierno» (otoño e invierno). */
+export function temporadaDe(fecha: string): Temporada {
+  const [, m, d] = fecha.split("-").map(Number);
+  const md = m * 100 + d;
+  return md >= 321 && md <= 921 ? "verano" : "invierno";
+}
+
+const RE_ESTACIONAL = /(?:^|:\s*)(verano|invierno)\s*:\s*(.+)$/i;
+
+/** Platos de la orden marcados «Verano: …» o «Invierno: …». */
+export function platosEstacionales(platos: string[]): { temporada: Temporada; texto: string }[] {
+  const out: { temporada: Temporada; texto: string }[] = [];
+  for (const p of platos) {
+    const m = p.match(RE_ESTACIONAL);
+    if (m) out.push({ temporada: m[1].toLowerCase() as Temporada, texto: m[2].trim() });
+  }
+  return out;
+}
+
+/**
+ * Grupos de la ficha que NO se producen ese día: los que corresponden a un plato de la otra temporada
+ * (el grupo «Caldo de cocido con su bola» de la ficha ↔ «Invierno: Caldo de cocido con su bola» de la orden).
+ */
+export function gruposFueraDeTemporada(fecha: string, platos: string[], grupos: (string | null)[]): Set<string> {
+  const hoy = temporadaDe(fecha);
+  const fuera = new Set<string>();
+  const otras = platosEstacionales(platos).filter((p) => p.temporada !== hoy).map((p) => normalizar(p.texto));
+  const propias = platosEstacionales(platos).filter((p) => p.temporada === hoy).map((p) => normalizar(p.texto));
+  for (const g of grupos) {
+    if (!g) continue;
+    const ng = normalizar(g);
+    if (ng.length < 5) continue;
+    const casa = (t: string) => t.includes(ng) || ng.includes(t);
+    if (otras.some(casa) && !propias.some(casa)) fuera.add(g);
+  }
+  return fuera;
+}
+
 const RE_DUDOSO = /no creen|aproxim|posible|podr[ií]an?|a confirmar|por confirmar|\bsobre\b.*\d+|llegar[aá]n? menos/i;
 
 export function prepararServicios(
@@ -142,8 +182,14 @@ export function prepararServicios(
           mensaje: `Nota de la ODS: ${s.notas}`,
         });
       }
-      if (b?.platos.some((p) => /^(verano|invierno)\s*:/i.test(p.texto)))
-        alertas.push({ severidad: "aviso", codigo: "opciones_estacionales", mensaje: "El menú tiene platos de verano/invierno: elige cuál se produce." });
+      if (b?.platos.some((p) => /^(verano|invierno)\s*:/i.test(p.texto))) {
+        const t = temporadaDe(s.fecha);
+        const propios = platosEstacionales(b.platos.map((p) => p.texto)).filter((p) => p.temporada === t).map((p) => p.texto);
+        alertas.push({
+          severidad: "info", codigo: "opciones_estacionales",
+          mensaje: `Temporada de ${s.fecha.split("-").reverse().join("/")}: ${t}. Se produce: ${propios.join("; ") || "—"}. Los platos de la otra temporada no se cuentan.`,
+        });
+      }
 
       out.push({
         clave: `${s.fecha}-${s.horaInicio}-${n++}`,
