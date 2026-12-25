@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import { fechaCorta, lunesDe } from "./coffeeReglas";
 import { supabase } from "./supabase";
-import { parsearOds, type OdsParseada } from "./ods";
+import { parsearOds, VERSION_LECTURA, type OdsParseada } from "./ods";
+import { releerOds } from "./releerOds";
 import { esCoffeePropio } from "./coffeeModificado";
 import { lineasDePdf } from "./pdfTexto";
 import {
@@ -56,6 +57,8 @@ export default function OrdenesServicio() {
   const [guardadas, setGuardadas] = useState<Guardada[]>([]);
   const [leyendo, setLeyendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [releyendo, setReleyendo] = useState<string | null>(null);
+  const [avisoRelectura, setAvisoRelectura] = useState<string | null>(null);
 
   const cargarGuardadas = useCallback(async () => {
     const { data } = await supabase
@@ -171,6 +174,7 @@ export default function OrdenesServicio() {
           fecha_llegada: c.ods.fechaLlegada,
           fecha_salida: c.ods.fechaSalida,
           notas_generales: c.ods.intolerancias,
+          lectura_version: VERSION_LECTURA,
         })
         .select("id")
         .single();
@@ -212,6 +216,28 @@ export default function OrdenesServicio() {
     }
   }
 
+  // Vuelve a leer el PDF que se guardó (sin subirlo otra vez) y actualiza sus servicios en su sitio.
+  async function releer(g: Guardada) {
+    if (!ref) return;
+    setReleyendo(g.id);
+    setError(null);
+    setAvisoRelectura(null);
+    try {
+      const r = await releerOds(g.id, ref);
+      setAvisoRelectura(
+        r.sinCambios
+          ? `«${g.nombre_reserva}»: la lectura nueva no encontró servicios de comida; no se ha tocado nada.`
+          : `«${g.nombre_reserva}» actualizada: ${r.servicios} servicios` +
+            (r.nuevos ? `, ${r.nuevos} nuevo(s)` : "") + (r.quitados ? `, ${r.quitados} quitado(s)` : "") + ".",
+      );
+      cargarGuardadas();
+    } catch (e) {
+      setError(`No se ha podido releer «${g.nombre_reserva}»: ${(e as Error).message}`);
+    } finally {
+      setReleyendo(null);
+    }
+  }
+
   async function eliminar(g: Guardada) {
     if (!(await confirmar({
       titulo: "¿Eliminar esta orden de servicio?",
@@ -231,6 +257,7 @@ export default function OrdenesServicio() {
       </Cabecera>
 
       {error && <p role="alert" className="aviso aviso-error">{error}</p>}
+      {avisoRelectura && <p role="status" className="aviso">{avisoRelectura}</p>}
 
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-9 text-center hover:border-bosque-500">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-bosque-700 text-white"><Icono nombre="subir" /></span>
@@ -370,9 +397,14 @@ export default function OrdenesServicio() {
                     {g.cliente} · contrato {g.numero_contrato ?? "—"} · {g.fecha_llegada ?? "?"} → {g.fecha_salida ?? "?"} · {g.estado_reserva ?? "?"} · {g.servicios?.[0]?.count ?? 0} servicios
                   </p>
                 </div>
-                <button onClick={() => eliminar(g)} className="btn btn-sm btn-peligro">
-                  Eliminar
-                </button>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => releer(g)} disabled={releyendo === g.id} className="btn btn-sm" title="Vuelve a leer el PDF guardado con el lector actual">
+                    {releyendo === g.id ? "Leyendo…" : "Releer"}
+                  </button>
+                  <button onClick={() => eliminar(g)} className="btn btn-sm btn-peligro">
+                    Eliminar
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

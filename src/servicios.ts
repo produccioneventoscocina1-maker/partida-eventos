@@ -175,7 +175,9 @@ export function prepararServicios(
       // --- estado, intolerancias, notas
       if (s.estado === "TEN")
         alertas.push({ severidad: "aviso", codigo: "estado_tentativo", mensaje: "Servicio TENTATIVO (TEN): aún no está confirmado." });
-      const intol = [s.intolerancias, ods.intolerancias].filter(Boolean).join(" | ") || null;
+      const intol = [s.intolerancias, ods.intolerancias]
+        .filter((t, n, a): t is string => !!t && a.findIndex((u) => u === t) === n)
+        .join(" | ") || null;
       if (intol)
         alertas.push({ severidad: "aviso", codigo: "intolerancias", mensaje: `Intolerancias / alergias: ${intol}` });
       if (s.notas) {

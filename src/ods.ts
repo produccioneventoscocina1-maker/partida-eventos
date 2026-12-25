@@ -5,6 +5,12 @@
 // IMPORTANTE: este lector solo extrae los campos que necesita la cocina.
 // Teléfonos, correos, tarjetas, claves wifi, facturación, etc. se descartan.
 
+/**
+ * Versión del lector. SUBIRLA cada vez que cambie la forma de leer las órdenes: al entrar un administrador,
+ * la app relee los PDF ya guardados con una versión menor y actualiza sus servicios (releerOds.ts).
+ */
+export const VERSION_LECTURA = 1;
+
 export interface Plato {
   seccion: string;
   texto: string;
@@ -135,7 +141,8 @@ function seContinua(anterior: string, actual: string, anteriorCruda: string): bo
 function quitarColumnaDerecha(l: string): string {
   if (RE_AGENDA.test(l)) return l;
   let t = l
-    .replace(/\s+\d+\s+[^\d\s].*?\bEUR\s*[\d.,]+\s+(?:Custom Rate|Full Day|Half Day|Per Day|Each)\s*$/i, "")
+    // (el equipo es el último «n Equipo…» antes del precio: «…OPCIÓN 4 VEGETARIANO 1 Proyector LCD…» deja «…OPCIÓN 4 VEGETARIANO»)
+    .replace(/\s+\d+\s+[^\d\s](?:(?!\s\d{1,2}\s).)*?\bEUR\s*[\d.,]+\s+(?:Custom Rate|Full Day|Half Day|Per Day|Each)\s*$/i, "")
     .replace(/\s*\bItem Time \d{2}:\d{2} to \d{2}:\d{2}\s*$/i, "");
   // «CONVENCION HALL 17:30 - 18:00 LONDRES B 09:00 - 13:30»: dos rótulos «sala hora»; vale el primero
   t = t.replace(/^(.+?\d{2}:\d{2}\s*-\s*\d{2}:\d{2})\s+[A-ZÁÉÍÓÚÑ0-9\-+ ]{2,}\s+\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/, "$1");
@@ -247,6 +254,8 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
     if (estado === "comida" && /^Audio \/ Video$/.test(l)) {
       const sig = lineas[i + 1] ?? "";
       if (sig && !esInicioSeccion(sig) && !RE_SALA_HORA.test(sig) && !RE_PRECIO_AV.test(sig)) continue;
+      // «Audio / Video» + «HALL KOENJI 13:00 - 14:00» + «21 FINGER BUFFET OPCIÓN 4…»: es el menú siguiente, no la sección
+      if (RE_SALA_HORA.test(sig) && arrancaMenu(lineas, i + 2)) continue;
     }
     // Líneas de equipos de audio/vídeo mezcladas entre los platos: «SALA hh:mm - hh:mm» y «1 Proyector … EUR 250.00 Full Day».
     if (estado === "comida" && (RE_PRECIO_AV.test(l) || (RE_SALA_HORA.test(l) && RE_PRECIO_AV.test(lineas[i + 1] ?? "")))) continue;
@@ -321,10 +330,7 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       // (a veces las columnas dejan un «Food» suelto entre la sala y el menú)
       const kp = lineas[i + 1] === "Food" ? i + 2 : i + 1;
       const sigL = lineas[kp] ?? "";
-      const conPrecio = (t: string) => /\bEUR\s*[\d.,]+/.test(t) && !RE_PRECIO_AV.test(t);
-      // el precio puede venir en la línea siguiente: «700 COFFEE BREAK COMPLETO 1:» + «MEDITERRÁNEO EUR 16.00 Per Person»
-      const esMenu = RE_PAX.test(sigL) && !esSubtitulo(sigL) && !RE_PRECIO_AV.test(sigL) &&
-        (conPrecio(sigL) || (conPrecio(lineas[kp + 1] ?? "") && !RE_SALA_HORA.test(lineas[kp + 1] ?? "")));
+      const esMenu = arrancaMenu(lineas, kp);
       if (mh && RE_SALA_HORA.test(l) && /^\d+\s/.test(sigL) && !esMenu) {
         i++; // rótulo «SALA hh:mm» de audio/vídeo con su línea de equipo
         continue;
@@ -402,7 +408,9 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
     }
   }
 
-  if (intolGenerales.length) res.intolerancias = limpiarSensible(intolGenerales.join("; "));
+  // las notas generales se repiten en cada página/día del PDF: cada frase una sola vez
+  const intolUnicas = intolGenerales.filter((t, n) => intolGenerales.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === n);
+  if (intolUnicas.length) res.intolerancias = limpiarSensible(intolUnicas.join("; "));
 
   // Solo interesa la comida: montajes, salas, guardarropa, lactancia, staff, azafatas, etc. son de otro departamento (los maîtres).
   const antes = res.servicios.length;
@@ -431,6 +439,17 @@ export function esServicioDeComida(s: ServicioAgenda): boolean {
 }
 
 const RE_SALA_HORA =/^[A-ZÁÉÍÓÚÑ0-9\-+ ]+\s+\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/;
+
+/**
+ * ¿La línea k es el comienzo de un menú («pax NOMBRE» con su precio «EUR 45.00 Per Person» en la misma línea o en la siguiente)?
+ * Una línea de equipo («1 Proyector LCD … EUR 250.00 Full Day») lleva precio pero no es un menú.
+ */
+function arrancaMenu(lineas: string[], k: number): boolean {
+  const t = lineas[k] ?? "";
+  const conPrecio = (x: string) => /\bEUR\s*[\d.,]+/.test(x) && !RE_PRECIO_AV.test(x);
+  return RE_PAX.test(t) && !esSubtitulo(t) && !RE_PRECIO_AV.test(t) &&
+    (conPrecio(t) || (conPrecio(lineas[k + 1] ?? "") && !RE_SALA_HORA.test(lineas[k + 1] ?? "")));
+}
 
 function esInicioSeccion(l: string): boolean {
   return l === "Food" || /^(Billing Instruction|General Notes|Accommodations Notes|Reservation Notes|Catering Notes|Room Type|Event schedule|Beverage Service)/.test(l);

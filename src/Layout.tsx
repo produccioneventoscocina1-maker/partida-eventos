@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import Buscador from "./Buscador";
 import { ultimaActualizacion, useSinConexion } from "./conexion";
+import { actualizarLecturas } from "./releerOds";
 import { Icono, Marca, type NombreIcono } from "./ui";
 
 interface Destino { a: string; texto: string; corto: string; icono: NombreIcono }
@@ -29,6 +30,25 @@ export default function Layout() {
   const ancho = pathname === "/coffee" ? "max-w-[1600px]" : "max-w-6xl";
 
   useEffect(() => setMasAbierto(false), [pathname]);
+
+  // Cuando el lector de órdenes mejora, el administrador relee solo los PDF ya guardados (sin volver a subirlos).
+  const [relectura, setRelectura] = useState<{ texto: string; error: boolean; fin: boolean } | null>(null);
+  const esAdminActivo = perfil?.rol === "admin" && !!perfil.activo;
+  useEffect(() => {
+    if (!esAdminActivo) return;
+    let vivo = true;
+    actualizarLecturas((hecho, total) => vivo && setRelectura({ texto: `Actualizando la lectura de las órdenes de servicio (${hecho} de ${total})…`, error: false, fin: false }))
+      .then((r) => {
+        if (!vivo) return;
+        if (r.fallos.length) setRelectura({ texto: `No se han podido actualizar algunas órdenes: ${r.fallos.join(" · ")}`, error: true, fin: true });
+        else if (r.hechas) {
+          setRelectura({ texto: `Órdenes de servicio actualizadas con la última lectura: ${r.hechas}. Si tenías abierta una semana de Coffee, vuelve a entrar para verla al día.`, error: false, fin: true });
+          window.setTimeout(() => vivo && setRelectura((x) => (x?.fin && !x.error ? null : x)), 12000);
+        } else setRelectura(null);
+      })
+      .catch(() => vivo && setRelectura(null));
+    return () => { vivo = false; };
+  }, [esAdminActivo]);
 
   // Ctrl+K (o Cmd+K) abre el buscador desde cualquier pantalla.
   useEffect(() => {
@@ -155,6 +175,12 @@ export default function Layout() {
         </header>
 
         {sinConexion && <AvisoSinConexion />}
+        {relectura && (
+          <p role="status" className={`mx-auto mt-3 max-w-6xl rounded-xl border px-4 py-2 text-sm print:hidden ${relectura.error ? "border-red-200 bg-red-50 text-red-800" : "border-bosque-200 bg-bosque-50 text-bosque-800"}`}>
+            {relectura.texto}
+            {relectura.fin && <button onClick={() => setRelectura(null)} className="ml-3 font-bold underline">Cerrar</button>}
+          </p>
+        )}
 
         <main className={`mx-auto ${ancho} px-3 py-5 pb-28 sm:px-6 sm:py-7 sm:pb-28 xl:px-8 xl:pb-10 print:p-0`}>
           <Outlet />
