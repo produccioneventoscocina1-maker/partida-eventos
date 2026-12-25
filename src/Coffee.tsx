@@ -541,6 +541,14 @@ export default function Coffee() {
             </p>
           )}
 
+          {esAdmin && semana?.menus.some((m) => m.id === s.menu_id && m.descripcion?.startsWith("Creada desde la orden")) && (
+            <p className="flex gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
+              <Icono nombre="alerta" className="mt-0.5 h-4 w-4" />
+              Coffee modificado: la ficha se montó con los platos de la orden. Revisa las cantidades antes de producir.
+              {semana.menus.find((m) => m.id === s.menu_id)?.descripcion?.replace("Creada desde la orden de servicio.", "")}
+            </p>
+          )}
+
           {lineas.length === 0 ? (
             <p className="px-4 py-5 text-sm text-stone-500">
               {!s.menu_id ? "Sin menú de coffee asignado." : "Pulsa «Generar hoja» o «Actualizar hoja» para calcular las cantidades."}

@@ -5,10 +5,11 @@ import {
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import type { Existencia, Formato } from "./totalesCoffee";
+import { clienteCorto, esCoffeeModificado, lineasDeCoffeeModificado } from "./coffeeModificado";
 
 export interface Hoja { id: string; estado: string; version: number }
 export interface Reserva { id: string; nombre_reserva: string; documento_id: string | null; numero_contrato: string | null; notas_generales: string | null }
-export interface Menu { id: string; nombre: string }
+export interface Menu { id: string; nombre: string; descripcion?: string | null }
 
 export interface Semana {
   hoja: Hoja | null;
@@ -55,7 +56,7 @@ export async function cargarSemana(lunes: string, esAdmin: boolean): Promise<Sem
   let menus: Menu[] = [];
   let menuLineas: MenuLinea[] = [];
   if (esAdmin) {
-    menus = datos<Menu[]>(await supabase.from("menus").select("id,nombre").eq("area", "coffees").eq("activo", true).order("nombre"));
+    menus = datos<Menu[]>(await supabase.from("menus").select("id,nombre,descripcion").eq("area", "coffees").eq("activo", true).order("nombre"));
     if (menus.length)
       menuLineas = datos<MenuLinea[]>(await supabase.from("menu_lineas").select("*").in("menu_id", menus.map((m) => m.id)).order("orden"));
   }
@@ -83,7 +84,9 @@ let cola: Promise<unknown> = Promise.resolve();
  */
 export function cargarSemanaAlDia(lunes: string, esAdmin: boolean): Promise<Semana> {
   const turno = cola.then(async () => {
-    const s = await cargarSemana(lunes, esAdmin);
+    let s = await cargarSemana(lunes, esAdmin);
+    // Coffees modificados: la ficha se monta sola con los platos de la orden.
+    if (esAdmin && (await crearFichasModificadas(s))) s = await cargarSemana(lunes, esAdmin);
     const faltan = !esAdmin ? [] : s.servicios.filter((x) => x.pax
       && s.menuLineas.some((m) => m.menu_id === x.menu_id)
       && !s.lineas.some((l) => l.servicio_id === x.id));
@@ -93,6 +96,52 @@ export function cargarSemanaAlDia(lunes: string, esAdmin: boolean): Promise<Sema
   });
   cola = turno.catch(() => {});
   return turno;
+}
+
+const DESCRIPCION_AUTO = "Creada desde la orden de servicio.";
+
+/**
+ * Coffee modificado sin ficha: crea una con los platos de la orden («Coffee modificado · cliente dd-mm hh:mm»)
+ * y se la pone al servicio. Si ya hay una ficha con ese nombre y los mismos platos, la reutiliza.
+ * Devuelve true si cambió algo.
+ */
+export async function crearFichasModificadas(semana: Semana): Promise<boolean> {
+  const pendientes = semana.servicios.filter((x) => !x.menu_id && x.pax && esCoffeeModificado(x.menu_texto)
+    && semana.platos.some((p) => p.servicio_id === x.id));
+  let cambio = false;
+  for (const x of pendientes) {
+    const platos = semana.platos.filter((p) => p.servicio_id === x.id).map((p) => p.descripcion);
+    const { lineas, sinReceta } = lineasDeCoffeeModificado(platos, semana.recetas);
+    if (!lineas.length) continue;
+    const cliente = clienteCorto(semana.reservas.find((r) => r.id === x.ods_id)?.nombre_reserva);
+    const base = `Coffee modificado · ${cliente} ${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} ${(x.hora_inicio ?? "").slice(0, 5)}`.trim();
+    const firma = (l: { componente: string; unidad: string }[]) => l.map((y) => `${y.componente}|${y.unidad}`).sort().join("¦");
+
+    let menuId: string | null = null;
+    for (let n = 1; n <= 9 && !menuId; n++) {
+      const nombre = n === 1 ? base : `${base} (${n})`;
+      const hay = datos<{ id: string }[]>(await supabase.from("menus").select("id").eq("area", "coffees").eq("nombre", nombre));
+      if (!hay.length) {
+        const nuevo = datos<{ id: string }>(await supabase.from("menus").insert({
+          nombre, area: "coffees", activo: true,
+          descripcion: sinReceta.length
+            ? `${DESCRIPCION_AUTO} Revisa: ${sinReceta.join("; ")}.`
+            : DESCRIPCION_AUTO,
+        }).select("id").single());
+        datos(await supabase.from("menu_lineas").insert(lineas.map((l) => ({ ...l, menu_id: nuevo.id, divisor: 1 }))));
+        menuId = nuevo.id;
+      } else {
+        const propias = datos<{ componente: string; unidad: string }[]>(
+          await supabase.from("menu_lineas").select("componente,unidad").eq("menu_id", hay[0].id),
+        );
+        if (firma(propias) === firma(lineas)) menuId = hay[0].id;
+      }
+    }
+    if (!menuId) continue;
+    datos(await supabase.from("servicios").update({ menu_id: menuId }).eq("id", x.id));
+    cambio = true;
+  }
+  return cambio;
 }
 
 /** Semanas que tienen algún coffee, con cuántos, de la más reciente a la más antigua. */

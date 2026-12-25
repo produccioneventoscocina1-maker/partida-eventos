@@ -1,0 +1,108 @@
+// Coffee modificado: la orden de servicio trae la lista exacta de platos y de ahí sale la ficha de menú.
+// Solo funciones puras. Usa los parámetros de coffees que ya dio el cocinero (hoja «Parámetros de coffees» y
+// criterios de producción del 17/12); los tramos de pax (<50 = 100 %, 50-200 = %, >200 = base del 80 %) los aplica
+// `cantidadLinea`. Aquí no se inventa ningún gramo: lo que no está en los parámetros ni en una receta, solo se cuenta en unidades.
+import type { Receta, Unidad } from "./coffeeReglas";
+import { grupoDeProducto } from "./totalesCoffee";
+
+export const esCoffeeModificado = (texto: string | null | undefined) => /modificad|personaliz/i.test(texto ?? "");
+
+export interface LineaFicha {
+  orden: number; componente: string; unidad: Unidad; cantidad_por_pax: number; porcentaje: number;
+  notas: string | null; receta_id: string | null; grupo: string;
+}
+
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/**
+ * Porcentaje de producción por tipo de producto (criterios de producción):
+ * torrijas, chía, muffins y tartas 65 %; donuts y bollería 70 %; bocadillos, cookies y fruta 100 %.
+ * Lo que no figura en los criterios (p. ej. las tostas de arroz) se deja al 100 % y se avisa.
+ */
+const PORCENTAJE_GRUPO: Record<string, number> = {
+  "Tarta y muffins": 0.65, "Bollería dulce": 0.7, "Bollería salada": 0.7,
+};
+const PARECE_BOCADILLO = /bocadillo|focaccia|chapat|baguette|bagel|beagle|wrap|flauta|sandwich|pretzel/;
+
+export function lineasDeCoffeeModificado(
+  platos: string[], recetas: Pick<Receta, "id" | "nombre">[],
+): { lineas: LineaFicha[]; sinReceta: string[] } {
+  const receta = (nombre: string) => recetas.find((r) => sinTildes(r.nombre) === sinTildes(nombre))?.id ?? null;
+  const lineas: LineaFicha[] = [];
+  const revisar: string[] = [];
+  let orden = 0;
+  const poner = (componente: string, unidad: Unidad, cantidad: number, porcentaje: number, notas: string | null = null, receta_id: string | null = null, fijo?: number) => {
+    const igual = lineas.find((l) => l.componente === componente && l.unidad === unidad && l.receta_id === receta_id);
+    if (igual) { igual.cantidad_por_pax += cantidad; return; }
+    lineas.push({ orden: fijo ?? ++orden, componente, unidad, cantidad_por_pax: cantidad, porcentaje, notas, receta_id, grupo: grupoDeProducto(componente) });
+  };
+
+  for (const bruto of platos) {
+    const plato = bruto.trim().replace(/\s+/g, " ");
+    const t = sinTildes(plato);
+    if (!plato) continue;
+    if (/^cookies?\b/.test(t)) {
+      poner("Cookies 3 chocolates", "ud", 1, 1, null, null, 12);
+    } else if (/^fruta/.test(t)) {
+      poner("Fruta", "ud", 1, 1, null, receta("Fruta de temporada"), 13);
+    } else if (/chia/.test(t)) {
+      poner("Vasito de chía", "ud", 1, 0.65, null, receta("Vasitos de chía"));
+    } else if (/focaccia.*queso crema/.test(t)) {
+      poner("Mini focaccia", "ud", 1, 1);
+      poner("Relleno de queso crema, piquillo, nueces y hierbas", "g", 40, 1, "40 g por mini focaccia", receta("Ensalada de queso crema"));
+    } else if (/philly/.test(t)) {
+      poner("Flautas", "ud", 1, 1, "Mini bocadillo");
+      poner("Philly steak", "ud", 1, 1, null, receta("Relleno Philly steak"));
+    } else if (/librito|pavo.*brie/.test(t)) {
+      poner("Flautas", "ud", 1, 1, "Mini bocadillo");
+      poner("Librito de jamón de pavo y queso brie", "ud", 1, 1, null, receta("Relleno librito de pavo y brie"));
+    } else if (/chapat.*jamon|chapat.*tumaca/.test(t)) {
+      poner("Mini chapata", "ud", 1, 1);
+      poner("Jamón ración", "ud", 1, 1, "1 ración = 2 lonchas");
+      poner("Tumaca", "g", 10, 1, "10 g por bocadillo");
+    } else if (/tortilla/.test(t)) {
+      // Como el coffee «Sabor y Tradición»: flauta de tortilla con mayo-piquillo.
+      poner("Flautas", "ud", 1, 1, "Mini baguette de tortilla");
+      poner("Tortilla ración", "racion", 1, 1);
+      poner("Mayo piquillo", "g", 10, 1, "10 g por bocadillo", receta("Mayo-piquillo"));
+    } else if (/torrija/.test(t)) {
+      poner("Mini torrijas", "ud", 1, 0.65);
+      if (/mascarpone/.test(t)) poner("Mousse de mascarpone", "g", 10, 0.65, "10 g por torrija");
+    } else if (/caprese|mozzarella/.test(t)) {
+      // Mozzarella y tomate 2 rodajas, pesto 10 g, rúcula 5 g; la tosta se cuenta aparte.
+      poner(plato, "ud", 1, 1);
+      poner("Mozzarella (rodajas)", "ud", 2, 1, "2 rodajas por unidad");
+      poner("Tomate (rodajas)", "ud", 2, 1, "2 rodajas por unidad");
+      poner("Pesto", "g", 10, 1, "10 g por unidad");
+      poner("Rúcula", "g", 5, 1, "5 g por unidad");
+      if (/arroz/.test(t)) revisar.push(`${plato} (las tostas de arroz no están en los criterios: se producen al 100 %)`);
+    } else if (/bagel|beagle/.test(t)) {
+      poner(plato, "ud", 2, 1, "2 unidades por persona (hoja de parámetros)");
+      revisar.push(`${plato} (2 unidades por persona según la hoja de parámetros; antes se dijo «pieza completa»)`);
+    } else if (/humus|hummus/.test(t)) {
+      poner("Humus", "g", 50, 1, "50 g por persona");
+    } else if (/carpaccio|cebolla caramelizada/.test(t)) {
+      poner("Pan del bocadillo", "ud", 1, 1);
+      if (/carpaccio/.test(t)) poner("Carpaccio de ternera", "g", 40, 1, "40 g por bocadillo");
+      if (/cebolla caramelizada/.test(t)) poner("Cebolla caramelizada", "g", 20, 1, "20 g por bocadillo");
+      revisar.push(`${plato} (la orden no dice el pan: revisa la línea «Pan del bocadillo»)`);
+    } else if (/ensalada de pollo/.test(t)) {
+      poner("Pan del bocadillo", "ud", 1, 1);
+      poner("Ensalada de pollo", "g", 40, 1, "40 g por bocadillo", receta("Ensalada de pollo"));
+      revisar.push(`${plato} (la orden no dice el pan: revisa la línea «Pan del bocadillo»)`);
+    } else {
+      const grupo = grupoDeProducto(plato);
+      poner(plato, "ud", 1, PORCENTAJE_GRUPO[grupo] ?? 1);
+      if (grupo === "Saludables") revisar.push(`${plato} (no está en los criterios: se produce al 100 %)`);
+      if (PARECE_BOCADILLO.test(t)) revisar.push(`${plato} (sin receta de relleno: solo se cuentan unidades)`);
+    }
+  }
+  return { lineas: lineas.sort((a, b) => a.orden - b.orden), sinReceta: revisar };
+}
+
+/** «HTRI TRAINING EUROPE 13-17 ABR 26» -> «HTRI TRAINING EUROPE» (hasta la primera palabra con cifras, máx. 3). */
+export function clienteCorto(nombre: string | null | undefined): string {
+  const palabras = (nombre ?? "").trim().split(/\s+/).filter(Boolean);
+  const hasta = palabras.findIndex((p) => /\d/.test(p));
+  return (hasta === -1 ? palabras : palabras.slice(0, hasta)).slice(0, 3).join(" ") || "Evento";
+}
