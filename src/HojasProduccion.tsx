@@ -3,13 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
 import { Cabecera, Icono } from "./ui";
-import { gruposFueraDeTemporada } from "./servicios";
+import { gruposFueraDeTemporada, temporadaDe } from "./servicios";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
 type Menu = { id: string; nombre: string; area: string };
 type LineaDB = {
   id: string; menu_id: string; orden: number; grupo: string | null; componente: string; unidad: string;
   cantidad_por_pax: number; porcentaje: number; divisor: number; fila_plantilla: number | null;
+  temporada: "verano" | "invierno" | null; // línea que solo se produce en una temporada
 };
 type Serv = {
   id: string; fecha: string; hora_inicio: string | null; hora_fin: string | null; funcion: string; sala: string | null;
@@ -81,7 +82,7 @@ export default function HojasProduccion() {
         supabase.from("menus").select("id,nombre,area").eq("activo", true).eq("area", "eventos").order("nombre"),
         todo<LineaDB>((d, h) =>
           supabase.from("menu_lineas")
-            .select("id,menu_id,orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla")
+            .select("id,menu_id,orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla,temporada")
             .order("orden").range(d, h)),
         supabase.from("servicios")
           .select("id,fecha,hora_inicio,hora_fin,funcion,sala,pax,estado,menu_id,area,ods(nombre_reserva,cliente)")
@@ -149,6 +150,9 @@ export default function HojasProduccion() {
       const ls = lineas.filter((l) => l.menu_id === s.menu_id);
       const gs = gruposFueraDeTemporada(s.fecha, platosOds[s.id] ?? [], [...new Set(ls.map((l) => l.grupo))]);
       if (gs.size) for (const l of ls) if (l.grupo && gs.has(l.grupo)) out.add(`${s.id}|${l.id}`);
+      // líneas de la ficha marcadas con su temporada (p. ej. salmorejo = verano; sopa castellana y potaje = invierno)
+      const hoy = temporadaDe(s.fecha);
+      for (const l of ls) if (l.temporada && l.temporada !== hoy) out.add(`${s.id}|${l.id}`);
     }
     return out;
   }, [servs, lineas, platosOds]);
