@@ -97,7 +97,7 @@ const RE_PIE_PAGINA = /^\d+\/\d+$/;
 
 const INICIO_SECCION_IGNORADA = [
   "Beverage Service", "Audio / Video", "General Notes", "Accommodations Notes",
-  "Reservation Notes", "Billing Instruction",
+  "Reservation Notes", "Billing Instruction", "Room Type",
 ];
 
 function esSubtitulo(l: string): boolean {
@@ -225,6 +225,15 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       continue;
     }
 
+    // --- «Audio / Video» metido en medio de la comida (las dos columnas del PDF se mezclan):
+    // si justo después siguen platos, solo se quita el rótulo y se sigue en la comida.
+    if (estado === "comida" && /^Audio \/ Video$/.test(l)) {
+      const sig = lineas[i + 1] ?? "";
+      if (sig && !esInicioSeccion(sig) && !RE_SALA_HORA.test(sig) && !RE_PRECIO_AV.test(sig)) continue;
+    }
+    // Líneas de equipos de audio/vídeo mezcladas entre los platos: «SALA hh:mm - hh:mm» y «1 Proyector … EUR 250.00 Full Day».
+    if (estado === "comida" && (RE_PRECIO_AV.test(l) || (RE_SALA_HORA.test(l) && RE_PRECIO_AV.test(lineas[i + 1] ?? "")))) continue;
+
     // --- cambios de sección
     if (l === "Food") {
       estado = "comida";
@@ -289,6 +298,28 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
 
     // --- comida
     if (estado === "comida") {
+      // inicio de bloque con la hora en la misma línea que la sala: «HALL SHINJUKU 13:00 - 15:00» + «38 FINGER BUFFET…»
+      const mh = l.match(/^(.+?)\s+(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/);
+      // (un menú lleva precio: «EUR 45.00 Per Person»; una línea de equipo, como «1 Proyector LCD», no)
+      const sigL = lineas[i + 1] ?? "";
+      const conPrecio = (t: string) => /\bEUR\s*[\d.,]+/.test(t) && !RE_PRECIO_AV.test(t);
+      // el precio puede venir en la línea siguiente: «700 COFFEE BREAK COMPLETO 1:» + «MEDITERRÁNEO EUR 16.00 Per Person»
+      const esMenu = RE_PAX.test(sigL) && !esSubtitulo(sigL) && !RE_PRECIO_AV.test(sigL) &&
+        (conPrecio(sigL) || (conPrecio(lineas[i + 2] ?? "") && !RE_SALA_HORA.test(lineas[i + 2] ?? "")));
+      if (mh && RE_SALA_HORA.test(l) && /^\d+\s/.test(sigL) && !esMenu) {
+        i++; // rótulo «SALA hh:mm» de audio/vídeo con su línea de equipo
+        continue;
+      }
+      if (mh && pareceSala(mh[1]) && esMenu) {
+        const b = leerBloqueHoraEnSala(lineas, i, mh[1], mh[2], mh[3]);
+        bloqueActual = b.bloque;
+        seccionActual = "";
+        ultimoPlatoCrudo = "";
+        ultimaBebida = false;
+        i = b.siguiente - 1;
+        if (fechaActual) asignarBloque(res, fechaActual, bloqueActual);
+        continue;
+      }
       // inicio de bloque: línea de sala + línea "pax NOMBRE" + hora
       if (pareceSala(l) && esInicioBloque(lineas, i + 1)) {
         const b = leerBloque(lineas, i);
@@ -302,7 +333,22 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
           continue;
         }
       }
+      // menú nuevo en la misma sala sin repetir su nombre: «180 COCKTAIL GASTRONÓMICO 1 EUR 48.00» + «Per Person» + «14:00 - 15:30»
+      if (bloqueActual && RE_PAX.test(l) && /\bEUR\s*[\d.,]+/.test(l) && !RE_PRECIO_AV.test(l) && esInicioBloque(lineas, i)) {
+        const b = leerBloque(lineas, i - 1);
+        if (b) {
+          b.bloque.sala = bloqueActual.sala;
+          bloqueActual = b.bloque;
+          seccionActual = "";
+          ultimoPlatoCrudo = "";
+          ultimaBebida = false;
+          i = b.siguiente - 1;
+          if (fechaActual) asignarBloque(res, fechaActual, bloqueActual);
+          continue;
+        }
+      }
       if (!bloqueActual) continue;
+      if (/^Person$/i.test(l)) continue; // resto del «EUR 9.00 Per / Person» partido por las columnas
       if (esSubtitulo(l)) {
         seccionActual = l.replace(/\.+$/, "");
         ultimoPlatoCrudo = "";
@@ -337,9 +383,64 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
 
   if (intolGenerales.length) res.intolerancias = limpiarSensible(intolGenerales.join("; "));
 
+  // Solo interesa la comida: montajes, salas, guardarropa, lactancia, staff, azafatas, etc. son de otro departamento (los maîtres).
+  const antes = res.servicios.length;
+  res.servicios = res.servicios.filter(esServicioDeComida);
+  const quitados = antes - res.servicios.length;
+  if (quitados > 0)
+    res.avisos.push(`Se han ignorado ${quitados} servicio${quitados === 1 ? "" : "s"} que no son de comida (montaje, salas, guardarropa, staff…).`);
+
   if (!res.nombreReserva) res.avisos.push("No se ha encontrado el nombre de la reserva.");
   if (!res.servicios.length) res.avisos.push("No se ha encontrado ningún servicio en la agenda.");
   return res;
+}
+
+// Palabras de un servicio de comida o bebida.
+const RE_COMIDA =
+  /coffee|caf[eé]\b|cocktail|c[oó]ctel|coctel|cocktel|finger|buffet|desayuno|almuerzo|lunch|\bcena|dinner|comida|men[uú]|vino|brunch|merienda|\bcopas?\b|catering|welcome|ap[eé]ritivo|refresco|pausa|\bbreak\b|barra libre|\bgala\b|picoteo|[aá]gape|snack|bocadillo|tapas|brindis|bebida|bienvenida|paella|degustaci|banquete|working|pensi[oó]n|tentempi[eé]|champ[aá]n|champagne|\bcava\b|sangr[ií]a|helado|postre/i;
+// Servicios de montaje y de espacios, que no son de cocina aunque la sala lleve un buffet cerca.
+const RE_NO_COMIDA = /^(montaje|guardarropa|staff|azafat|lactancia|sala\b|camerino|hospitality|secretar[ií]a|bloqueo|auditorio|reuni[oó]n|reunion|plenaria|inauguraci)/i;
+
+/** Un servicio es de comida si trae menú en la sección «Food» o su nombre habla de comida o bebida. */
+export function esServicioDeComida(s: ServicioAgenda): boolean {
+  if (s.bloques.length) return true;
+  const f = `${s.funcion} ${s.montaje}`;
+  if (RE_COMIDA.test(f)) return !(RE_NO_COMIDA.test(s.funcion.trim()) && !/buffet|coffee|cocktail|c[oó]ctel|cena|almuerzo|desayuno|finger|catering|lunch|vino/i.test(s.funcion));
+  return false;
+}
+
+const RE_SALA_HORA =/^[A-ZÁÉÍÓÚÑ0-9\-+ ]+\s+\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/;
+
+function esInicioSeccion(l: string): boolean {
+  return l === "Food" || /^(Billing Instruction|General Notes|Accommodations Notes|Reservation Notes|Catering Notes|Room Type|Event schedule|Beverage Service)/.test(l);
+}
+
+// Precio de un equipo («EUR 250.00 Full Day», «EUR 450.00 Custom Rate»): un precio seguido de algo que no es «Per Person».
+const RE_PRECIO_AV = /\bEUR\s*[\d.,]+\s+(?!Per(\s+Person)?\s*$)\S/i;
+
+function leerBloqueHoraEnSala(
+  lineas: string[], iSala: number, sala: string, ini: string, fin: string,
+): { bloque: BloqueMenu; siguiente: number } {
+  const mp = lineas[iSala + 1].match(RE_PAX)!;
+  let j = iSala + 2;
+  const partes = [mp[2]];
+  // el nombre del menú sigue en la línea siguiente si el precio aún no ha salido
+  if (!/\bEUR\s*[\d.,]+/.test(mp[2]) && /\bEUR\s*[\d.,]+/.test(lineas[j] ?? "")) {
+    partes.push(lineas[j]);
+    j++;
+  }
+  // «… EUR 45.00 Per» + «Person»
+  if (/\bPer$/i.test(partes[partes.length - 1]) && /^Person$/i.test(lineas[j] ?? "")) j++;
+  const menuTexto = partes
+    .join(" ")
+    .replace(/\s*(EUR\s*)?\d+([.,]\d+)?\s*(EUR\s*)?Per(\s*Person)?\s*$/i, "")
+    .replace(/\s*(EUR\s*)?\d+([.,]\d+)?\s*(EUR\s*)?Per\s*Person/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return {
+    bloque: { sala, pax: Number(mp[1]), menuTexto, horaInicio: ini, horaFin: fin, platos: [], bebidas: [] },
+    siguiente: j,
+  };
 }
 
 function esInicioBloque(lineas: string[], i: number): boolean {
