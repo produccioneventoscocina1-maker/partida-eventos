@@ -22,7 +22,7 @@ const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 const PORCENTAJE_GRUPO: Record<string, number> = {
   "Tarta y muffins": 0.65, "Bollería dulce": 0.7, "Bollería salada": 0.7,
 };
-const PARECE_BOCADILLO = /bocadillo|focaccia|chapat|baguette|bagel|beagle|wrap|flauta|sandwich|pretzel/;
+const PARECE_BOCADILLO = /bocadillo|focaccia|chapat|baguette|wrap|flauta|sandwich|pretzel/;
 
 export function lineasDeCoffeeModificado(
   platos: string[], recetas: Pick<Receta, "id" | "nombre">[],
@@ -77,8 +77,7 @@ export function lineasDeCoffeeModificado(
       poner("Rúcula", "g", 5, 1, "5 g por unidad");
       if (/arroz/.test(t)) revisar.push(`${plato} (las tostas de arroz no están en los criterios: se producen al 100 %)`);
     } else if (/bagel|beagle/.test(t)) {
-      poner(plato, "ud", 2, 1, "2 unidades por persona (hoja de parámetros)");
-      revisar.push(`${plato} (2 unidades por persona según la hoja de parámetros; antes se dijo «pieza completa»)`);
+      poner(plato, "ud", 2, 1, "2 unidades por persona");
     } else if (/humus|hummus/.test(t)) {
       poner("Humus", "g", 50, 1, "50 g por persona");
     } else if (/carpaccio|cebolla caramelizada/.test(t)) {

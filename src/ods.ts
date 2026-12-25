@@ -81,8 +81,8 @@ function fechaIso(dia: string, mes: string, anio: string): string | null {
 }
 
 const SALAS_CONOCIDAS = [
-  "CONVENCION HALL", "CONVENCION", "OSLO-MADRID-VIENA", "BAHIA LA PAZ CARACAS",
-  "PARIS", "LONDRES", "MADRID", "VIENA", "OSLO", "HALL",
+  "CONVENCION HALL", "CONVENCION", "HALL OSLO-MADRID-VIENA", "OSLO-MADRID-VIENA", "BAHIA LA PAZ CARACAS",
+  "ROBLE + LIMA", "ROBLE", "LIMA", "LA PAZ", "PARIS", "LONDRES", "MADRID", "VIENA", "OSLO", "HALL",
 ];
 
 const RE_HORA = /^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/;
@@ -109,7 +109,8 @@ function esSubtitulo(l: string): boolean {
 function pareceSala(l: string): boolean {
   const t = l.trim();
   // Hay salas con número ("DUQUE 2"); pero «12 COFFEE BREAK…» (pax + menú) no es una sala.
-  return t.length >= 3 && /^[A-ZÁÉÍÓÚÑ0-9\- ]+$/.test(t) && /[A-ZÁÉÍÓÚÑ]/.test(t) && !/^\d+\s/.test(t) && !esSubtitulo(t);
+  // También hay salas unidas con «+» («ROBLE + LIMA»).
+  return t.length >= 3 && /^[A-ZÁÉÍÓÚÑ0-9\-+ ]+$/.test(t) && /[A-ZÁÉÍÓÚÑ]/.test(t) && !/^\d+\s/.test(t) && !esSubtitulo(t);
 }
 
 const PALABRAS_CONTINUACION = new Set([
@@ -364,6 +365,7 @@ function leerBloque(lineas: string[], iSala: number): { bloque: BloqueMenu; sigu
   const h = lineas[j].match(RE_HORA)!;
   const menuTexto = partes
     .join(" ")
+    .replace(/\s*(EUR\s*)?\d+([.,]\d+)?\s*(EUR\s*)?Per(\s*Person)?\s*$/i, "")
     .replace(/\s*(EUR\s*)?\d+([.,]\d+)?\s*(EUR\s*)?Per\s*Person/i, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -411,6 +413,13 @@ function nuevoServicio(
         break;
       }
     }
+  }
+  // El nombre de la función puede partirse en dos líneas y el PDF lo mezcla con el montaje:
+  // «H9298 FINGER» + «VIENA BUFFET» = función «… VIENA», montaje «FINGER BUFFET».
+  const partido = montaje.match(/^FINGER\s+(.+?)\s+BUFFET$/i);
+  if (partido && /^[A-ZÁÉÍÓÚÑ0-9\- ]+$/.test(partido[1])) {
+    funcion = `${funcion} ${partido[1]}`.trim();
+    montaje = "FINGER BUFFET";
   }
   return {
     fecha, horaInicio: ini, horaFin: fin, estado, funcion, sala, paxAgenda, montaje,
