@@ -1,6 +1,7 @@
 // Convierte lo leído de la ODS en servicios listos para guardar:
 // clasifica en Coffees / Eventos / Mesas, busca la ficha de menú y genera alertas.
 import { normalizar, type OdsParseada } from "./ods";
+import { esCoffeePropio } from "./coffeeModificado";
 
 export type Area = "coffees" | "eventos" | "mesas";
 export type Severidad = "info" | "aviso" | "error";
@@ -148,7 +149,9 @@ export function prepararServicios(
       } else if (!menuId) {
         alertas.push(
           area === "coffees"
-            ? { severidad: "info", codigo: "coffee_pendiente", mensaje: "Coffee break sin menú reconocido: elige su menú en la pestaña Coffee." }
+            ? esCoffeePropio(b.menuTexto)
+              ? { severidad: "info", codigo: "coffee_modificado", mensaje: "Coffee con menú propio (modificado): al guardar y abrir la semana en Coffee se crea su ficha «Coffee modificado · …» con los platos de la orden." }
+              : { severidad: "info", codigo: "coffee_pendiente", mensaje: "Coffee break sin menú reconocido: elige su menú en la pestaña Coffee." }
             : { severidad: "aviso", codigo: "menu_sin_ficha", mensaje: `No hay ficha de producción para el menú "${b.menuTexto}".` },
         );
       }

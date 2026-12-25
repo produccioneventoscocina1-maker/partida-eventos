@@ -301,17 +301,19 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       // inicio de bloque con la hora en la misma línea que la sala: «HALL SHINJUKU 13:00 - 15:00» + «38 FINGER BUFFET…»
       const mh = l.match(/^(.+?)\s+(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/);
       // (un menú lleva precio: «EUR 45.00 Per Person»; una línea de equipo, como «1 Proyector LCD», no)
-      const sigL = lineas[i + 1] ?? "";
+      // (a veces las columnas dejan un «Food» suelto entre la sala y el menú)
+      const kp = lineas[i + 1] === "Food" ? i + 2 : i + 1;
+      const sigL = lineas[kp] ?? "";
       const conPrecio = (t: string) => /\bEUR\s*[\d.,]+/.test(t) && !RE_PRECIO_AV.test(t);
       // el precio puede venir en la línea siguiente: «700 COFFEE BREAK COMPLETO 1:» + «MEDITERRÁNEO EUR 16.00 Per Person»
       const esMenu = RE_PAX.test(sigL) && !esSubtitulo(sigL) && !RE_PRECIO_AV.test(sigL) &&
-        (conPrecio(sigL) || (conPrecio(lineas[i + 2] ?? "") && !RE_SALA_HORA.test(lineas[i + 2] ?? "")));
+        (conPrecio(sigL) || (conPrecio(lineas[kp + 1] ?? "") && !RE_SALA_HORA.test(lineas[kp + 1] ?? "")));
       if (mh && RE_SALA_HORA.test(l) && /^\d+\s/.test(sigL) && !esMenu) {
         i++; // rótulo «SALA hh:mm» de audio/vídeo con su línea de equipo
         continue;
       }
       if (mh && pareceSala(mh[1]) && esMenu) {
-        const b = leerBloqueHoraEnSala(lineas, i, mh[1], mh[2], mh[3]);
+        const b = leerBloqueHoraEnSala(lineas, kp - 1, mh[1], mh[2], mh[3]);
         bloqueActual = b.bloque;
         seccionActual = "";
         ultimoPlatoCrudo = "";
@@ -348,6 +350,7 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
         }
       }
       if (!bloqueActual) continue;
+      if (RE_SALA_HORA.test(l)) continue; // «BAHIA 09:00 - 20:00»: rótulo de otra columna, no un plato
       if (/^Person$/i.test(l)) continue; // resto del «EUR 9.00 Per / Person» partido por las columnas
       if (esSubtitulo(l)) {
         seccionActual = l.replace(/\.+$/, "");

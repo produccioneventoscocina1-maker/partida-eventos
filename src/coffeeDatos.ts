@@ -5,7 +5,7 @@ import {
   type HojaLinea, type Ingrediente, type Marca, type MenuLinea, type Receta, type Servicio, type Tarea,
 } from "./coffeeReglas";
 import type { Existencia, Formato } from "./totalesCoffee";
-import { clienteCorto, esCoffeeModificado, lineasDeCoffeeModificado } from "./coffeeModificado";
+import { clienteCorto, esCoffeePropio, lineasDeCoffeeModificado } from "./coffeeModificado";
 
 export interface Hoja { id: string; estado: string; version: number }
 export interface Reserva { id: string; nombre_reserva: string; documento_id: string | null; numero_contrato: string | null; notas_generales: string | null }
@@ -106,7 +106,7 @@ const DESCRIPCION_AUTO = "Creada desde la orden de servicio.";
  * Devuelve true si cambió algo.
  */
 export async function crearFichasModificadas(semana: Semana): Promise<boolean> {
-  const pendientes = semana.servicios.filter((x) => !x.menu_id && x.pax && esCoffeeModificado(x.menu_texto)
+  const pendientes = semana.servicios.filter((x) => !x.menu_id && x.pax && esCoffeePropio(x.menu_texto)
     && semana.platos.some((p) => p.servicio_id === x.id));
   let cambio = false;
   for (const x of pendientes) {

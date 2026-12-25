@@ -7,6 +7,13 @@ import { grupoDeProducto } from "./totalesCoffee";
 
 export const esCoffeeModificado = (texto: string | null | undefined) => /modificad|personaliz/i.test(texto ?? "");
 
+/**
+ * Coffee con menú propio: lo dice su nombre (modificado / personalizado) o tiene un nombre que no es de la carta
+ * («COFFEE BREAK CURSO DE RESIDENTES»). Los nombres de la carta son Básico y Completo 1/2.
+ */
+export const esCoffeePropio = (texto: string | null | undefined) =>
+  esCoffeeModificado(texto) || (!!texto && !/\bb[aá]sico\b|\bcompleto\b/i.test(texto));
+
 export interface LineaFicha {
   orden: number; componente: string; unidad: Unidad; cantidad_por_pax: number; porcentaje: number;
   notas: string | null; receta_id: string | null; grupo: string;
