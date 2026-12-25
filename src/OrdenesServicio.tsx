@@ -123,7 +123,8 @@ export default function OrdenesServicio() {
           setError(`No se ha podido leer "${archivo.name}": ${(e as Error).message}`);
         }
       }
-      setCargadas((c) => [...c, ...nuevas]);
+      // Lo último que se sube va arriba, sin tener que bajar a buscarlo.
+      setCargadas((c) => [...nuevas, ...c]);
     } finally {
       setLeyendo(false);
     }

@@ -493,7 +493,7 @@ export default function HojasProduccion() {
           <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-6 text-center text-sm font-bold text-bosque-800 hover:border-bosque-500">
             <Icono nombre="subir" />
-            Pulsa aquí y elige los 6 Excel a la vez (se asignan solos a cada menú)
+            Pulsa aquí y elige los Excel a la vez (se asignan solos a cada menú)
             <input type="file" accept=".xlsx" multiple className="hidden" onChange={(e) => { subirVarias(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
           </label>
           <ul className="divide-y divide-stone-100 text-sm">
