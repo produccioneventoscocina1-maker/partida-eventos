@@ -127,6 +127,23 @@ function seContinua(anterior: string, actual: string, anteriorCruda: string): bo
   return PALABRAS_CONTINUACION.has(ult);
 }
 
+/**
+ * En el PDF de dos columnas, la línea de la derecha (audio/vídeo) se pega al final de la de la izquierda:
+ * «670 COFFEE BREAK COMPLETO 1: 1 Proyector LCD 4800 Lumens EUR 250.00 Custom Rate», «Fruta de temporada LA PAZ 09:00 - 20:00»,
+ * «Refrescos variados Item Time 09:00 to 11:00». Se corta lo de la derecha y se deja lo de la izquierda.
+ */
+function quitarColumnaDerecha(l: string): string {
+  if (RE_AGENDA.test(l)) return l;
+  let t = l
+    .replace(/\s+\d+\s+[^\d\s].*?\bEUR\s*[\d.,]+\s+(?:Custom Rate|Full Day|Half Day|Per Day|Each)\s*$/i, "")
+    .replace(/\s*\bItem Time \d{2}:\d{2} to \d{2}:\d{2}\s*$/i, "");
+  // «CONVENCION HALL 17:30 - 18:00 LONDRES B 09:00 - 13:30»: dos rótulos «sala hora»; vale el primero
+  t = t.replace(/^(.+?\d{2}:\d{2}\s*-\s*\d{2}:\d{2})\s+[A-ZÁÉÍÓÚÑ0-9\-+ ]{2,}\s+\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/, "$1");
+  // «Fruta de temporada LA PAZ 09:00 - 20:00»: un plato seguido del rótulo de otra sala
+  t = t.replace(/^(.*[a-záéíóúñ)])\s+[A-ZÁÉÍÓÚÑ0-9\-+ ]{3,}\s+\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/, "$1");
+  return t.trim();
+}
+
 /** Quita las cabeceras de página ("H. Novotel ... 2/5"). */
 function quitarCabeceras(lineas: string[]): string[] {
   const out: string[] = [];
@@ -150,7 +167,7 @@ function quitarCabeceras(lineas: string[]): string[] {
 
 export function parsearOds(lineasCrudas: string[]): OdsParseada {
   const crudas = quitarCabeceras(lineasCrudas.map((l) => l.replace(/\r/g, "")));
-  const lineas = crudas.map((l) => l.trim());
+  const lineas = crudas.map((l) => quitarColumnaDerecha(l.trim()));
 
   const res: OdsParseada = {
     numeroContrato: null, nombreReserva: null, cliente: null, estadoReserva: null,
@@ -351,6 +368,7 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       }
       if (!bloqueActual) continue;
       if (RE_SALA_HORA.test(l)) continue; // «BAHIA 09:00 - 20:00»: rótulo de otra columna, no un plato
+      if (/^\d+\s+(Proyector|Pantalla|Micr[oó]fono|Atril|Ordenador|Altavoz|Altavoces|Flipchart|Pizarra)\b/i.test(l)) continue; // equipo de audio/vídeo
       if (/^Person$/i.test(l)) continue; // resto del «EUR 9.00 Per / Person» partido por las columnas
       if (esSubtitulo(l)) {
         seccionActual = l.replace(/\.+$/, "");

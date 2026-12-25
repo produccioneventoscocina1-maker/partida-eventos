@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { fechaCorta, lunesDe } from "./coffeeReglas";
 import { supabase } from "./supabase";
 import { parsearOds, type OdsParseada } from "./ods";
+import { esCoffeePropio } from "./coffeeModificado";
 import { lineasDePdf } from "./pdfTexto";
 import {
   prepararServicios, type Area, type Equivalencia, type MenuFicha, type Regla, type ServicioPreparado,
@@ -327,7 +328,11 @@ export default function OrdenesServicio() {
                       onChange={(e) => cambiar(c.id, s.clave, { menuId: e.target.value || null })}
                       className="campo max-w-[16rem] !text-sm"
                     >
-                      <option value="">— sin ficha —</option>
+                      <option value="">
+                        {s.area === "coffees" && s.menuTexto && esCoffeePropio(s.menuTexto)
+                          ? "Coffee modificado · ficha automática"
+                          : "— sin ficha —"}
+                      </option>
                       {ref?.menus.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
                   </label>
