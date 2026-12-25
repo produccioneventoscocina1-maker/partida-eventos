@@ -1,4 +1,4 @@
-// Lector de órdenes de servicio (ODS) del hotel.
+﻿// Lector de órdenes de servicio (ODS) del hotel.
 // Recibe las líneas de texto del PDF (ya reconstruidas) y devuelve los datos
 // ordenados. No guarda nada: eso lo hace otra parte de la aplicación.
 //
@@ -9,7 +9,7 @@
  * Versión del lector. SUBIRLA cada vez que cambie la forma de leer las órdenes: al entrar un administrador,
  * la app relee los PDF ya guardados con una versión menor y actualiza sus servicios (releerOds.ts).
  */
-export const VERSION_LECTURA = 1;
+export const VERSION_LECTURA = 2;
 
 export interface Plato {
   seccion: string;
@@ -101,9 +101,15 @@ const SUBTITULOS = new Set([
 const RE_BEBIDA = /^(caf[eé] nes|cervezas|refrescos|zumo de naranja natural|agua( mineral| con gas)?$|glass$)/i;
 const RE_PIE_PAGINA = /^\d+\/\d+$/;
 
+// alergias, intolerancias y dietas (siempre se leen: cocina las necesita)
+const RE_ALERGIA = /alerg|intoler|cel[ií]ac|gluten|l[aá]cteos|lactosa|vegetar|vegan|dieta|pescad|marisc|frutos secos|anacard|pistach|kiwi|l[aá]tex|halal|diab[eé]tic|crust[aá]ce|cefal[oó]pod|s[eé]samo|nueces|cacahuet/i;
+// cabecera de reserva que sigue a las notas en el PDF (no es una nota)
+const RE_CABECERA_RESERVA = /Booking|Account Name|Contact Name|Address :|Telephone|E-mail|Catering Manager|Contract Number/i;
+
 const INICIO_SECCION_IGNORADA = [
   "Beverage Service", "Audio / Video", "General Notes", "Accommodations Notes",
   "Reservation Notes", "Billing Instruction", "Room Type",
+  "Catering Notes", // solo interesan sus alergias/intolerancias (se recogen igual que las de «General Notes»)
 ];
 
 function esSubtitulo(l: string): boolean {
@@ -198,6 +204,8 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
   let ultimoPlatoCrudo = "";
   let seccionActual = "";
   let capturandoIntol = false;
+  let enCatering = false; // dentro de «Catering Notes»: solo se recogen las alergias, intolerancias y dietas
+  let ultimaIntol = "";
   let ultimaBebida = false;
   const intolGenerales: string[] = [];
 
@@ -270,11 +278,32 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       estado = "ignorar";
       capturandoIntol = false;
       claveNota = null;
+      enCatering = l.startsWith("Catering Notes");
+      if (enCatering) {
+        const rc = l.replace(/^Catering Notes\s*/, "");
+        if (rc && RE_ALERGIA.test(rc)) { intolGenerales.push(rc); capturandoIntol = true; ultimaIntol = rc; }
+        continue;
+      }
       // notas generales: solo lo que importa a cocina
       const resto = l.replace(/^General Notes\s*/, "").replace(/^General Notes\s*/, "");
       if (l.startsWith("General Notes") && /^(INTOLERANCIAS|ALERGIAS|ALERGENOS)/i.test(resto)) {
         intolGenerales.push(resto);
         capturandoIntol = true;
+      }
+      continue;
+    }
+    if (estado === "ignorar" && enCatering) {
+      // Catering Notes: alergias, intolerancias y dietas (celíacos, vegetarianos, halal…), con sus líneas de continuación
+      if (RE_ALERGIA.test(l) && !RE_CABECERA_RESERVA.test(l)) {
+        intolGenerales.push(l);
+        capturandoIntol = true;
+        ultimaIntol = l;
+      } else if (capturandoIntol && !RE_CABECERA_RESERVA.test(l) &&
+        (/^[•·o\-–]\s/.test(l) || /^\d+\s*x\s/i.test(l) || (ultimaIntol.length >= 60 && l.length <= 45))) {
+        intolGenerales.push(l);
+        ultimaIntol = l;
+      } else {
+        capturandoIntol = false;
       }
       continue;
     }
@@ -597,3 +626,4 @@ function asignarBloque(res: OdsParseada, fecha: string, b: BloqueMenu) {
   }
   s.bloques.push(b);
 }
+

@@ -4,6 +4,7 @@ import { useAuth } from "./auth";
 import { supabase } from "./supabase";
 import { Cabecera, Icono } from "./ui";
 import { gruposFueraDeTemporada, temporadaDe } from "./servicios";
+import { crearFingersModificados, NOTA_PLATO_NUEVO } from "./fingerModificado";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
 type Menu = { id: string; nombre: string; area: string };
@@ -11,6 +12,8 @@ type LineaDB = {
   id: string; menu_id: string; orden: number; grupo: string | null; componente: string; unidad: string;
   cantidad_por_pax: number; porcentaje: number; divisor: number; fila_plantilla: number | null;
   temporada: "verano" | "invierno" | null; // línea que solo se produce en una temporada
+  no_va: boolean; // línea de una ficha modificada que la orden no trae
+  notas: string | null;
 };
 type Serv = {
   id: string; fecha: string; hora_inicio: string | null; hora_fin: string | null; funcion: string; sala: string | null;
@@ -78,29 +81,44 @@ export default function HojasProduccion() {
     setCargando(true);
     try {
       const fin = sumarDias(lunes, 6);
-      const [m, l, s] = await Promise.all([
-        supabase.from("menus").select("id,nombre,area").eq("activo", true).eq("area", "eventos").order("nombre"),
-        todo<LineaDB>((d, h) =>
-          supabase.from("menu_lineas")
-            .select("id,menu_id,orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla,temporada")
-            .order("orden").range(d, h)),
-        supabase.from("servicios")
-          .select("id,fecha,hora_inicio,hora_fin,funcion,sala,pax,estado,menu_id,area,ods(nombre_reserva,cliente)")
-          .eq("area", "eventos").gte("fecha", lunes).lte("fecha", fin).order("fecha").order("hora_inicio"),
-      ]);
-      if (m.error || s.error) throw m.error ?? s.error;
-      setMenus((m.data ?? []) as Menu[]);
-      setLineas(l.map((x) => ({ ...x, cantidad_por_pax: Number(x.cantidad_por_pax), porcentaje: Number(x.porcentaje), divisor: Number(x.divisor) })));
-      setServs((s.data ?? []) as unknown as Serv[]);
-      // Platos que dice la orden (para elegir verano/invierno según la fecha).
-      const ids = ((s.data ?? []) as unknown as Serv[]).map((x) => x.id);
-      const pl: Record<string, string[]> = {};
-      if (ids.length) {
-        const sl = await supabase.from("servicio_lineas").select("servicio_id,descripcion,orden").in("servicio_id", ids).order("orden");
-        if (sl.error) throw sl.error;
-        for (const r of sl.data ?? []) (pl[r.servicio_id as string] ??= []).push(r.descripcion as string);
+      const traer = async () => {
+        const [m, l, s] = await Promise.all([
+          supabase.from("menus").select("id,nombre,area").eq("activo", true).eq("area", "eventos").order("nombre"),
+          todo<LineaDB>((d, h) =>
+            supabase.from("menu_lineas")
+              .select("id,menu_id,orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla,temporada,no_va,notas")
+              .order("orden").range(d, h)),
+          supabase.from("servicios")
+            .select("id,fecha,hora_inicio,hora_fin,funcion,sala,pax,estado,menu_id,area,ods(nombre_reserva,cliente)")
+            .eq("area", "eventos").gte("fecha", lunes).lte("fecha", fin).order("fecha").order("hora_inicio"),
+        ]);
+        if (m.error || s.error) throw m.error ?? s.error;
+        const servsData = (s.data ?? []) as unknown as Serv[];
+        // Platos que dice la orden (para elegir verano/invierno según la fecha y para detectar menús modificados).
+        const pl: Record<string, string[]> = {};
+        if (servsData.length) {
+          const sl = await supabase.from("servicio_lineas").select("servicio_id,descripcion,orden").in("servicio_id", servsData.map((x) => x.id)).order("orden");
+          if (sl.error) throw sl.error;
+          for (const r of sl.data ?? []) (pl[r.servicio_id as string] ??= []).push(r.descripcion as string);
+        }
+        return { menusData: (m.data ?? []) as Menu[], l, servsData, pl };
+      };
+      let t = await traer();
+      // Un finger (u otro menú) con platos distintos a los del menú normal: se crea su ficha «… modificado · cliente fecha».
+      if (esAdmin) {
+        try {
+          if (await crearFingersModificados(t.servsData, t.pl)) {
+            t = await traer();
+            setMsg({ tipo: "ok", texto: "Hay menús modificados en esta semana: se ha creado su ficha con los platos de la orden. Los platos nuevos llevan cantidad 0 hasta que se sepa su gramaje." });
+          }
+        } catch (e) {
+          setMsg({ tipo: "error", texto: "No se ha podido crear la ficha del menú modificado: " + ((e as { message?: string }).message ?? "") });
+        }
       }
-      setPlatosOds(pl);
+      setMenus(t.menusData);
+      setLineas(t.l.map((x) => ({ ...x, cantidad_por_pax: Number(x.cantidad_por_pax), porcentaje: Number(x.porcentaje), divisor: Number(x.divisor) })));
+      setServs(t.servsData);
+      setPlatosOds(t.pl);
 
       const h = await supabase.from("hojas_produccion").select("*").eq("semana_inicio", lunes).eq("area", "eventos")
         .order("version", { ascending: false }).limit(1);
@@ -152,7 +170,7 @@ export default function HojasProduccion() {
       if (gs.size) for (const l of ls) if (l.grupo && gs.has(l.grupo)) out.add(`${s.id}|${l.id}`);
       // líneas de la ficha marcadas con su temporada (p. ej. salmorejo = verano; sopa castellana y potaje = invierno)
       const hoy = temporadaDe(s.fecha);
-      for (const l of ls) if (l.temporada && l.temporada !== hoy) out.add(`${s.id}|${l.id}`);
+      for (const l of ls) if ((l.temporada && l.temporada !== hoy) || l.no_va) out.add(`${s.id}|${l.id}`);
     }
     return out;
   }, [servs, lineas, platosOds]);
@@ -449,7 +467,10 @@ export default function HojasProduccion() {
                         return (
                           <tr key={l.id} className="border-t border-stone-200 hover:bg-bosque-50">
                             <td className="px-3 py-1.5 text-xs font-bold text-bosque-700">{i === 0 || ls[i - 1].grupo !== l.grupo ? l.grupo : ""}</td>
-                            <td className="px-3 py-1">{l.componente}</td>
+                            <td className="px-3 py-1">
+                              {l.componente}
+                              {l.notas === NOTA_PLATO_NUEVO && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">plato nuevo: falta el gramaje</span>}
+                            </td>
                             <td className="px-3 py-1 text-xs text-stone-500">{l.unidad}</td>
                             {celdas.map(({ s, h, cal, fin, omitida }) => (
                               <td key={s.id} className="px-3 py-1 text-right">
