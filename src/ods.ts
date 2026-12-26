@@ -9,7 +9,7 @@
  * Versión del lector. SUBIRLA cada vez que cambie la forma de leer las órdenes: al entrar un administrador,
  * la app relee los PDF ya guardados con una versión menor y actualiza sus servicios (releerOds.ts).
  */
-export const VERSION_LECTURA = 2;
+export const VERSION_LECTURA = 3;
 
 export interface Plato {
   seccion: string;
@@ -103,6 +103,11 @@ const RE_PIE_PAGINA = /^\d+\/\d+$/;
 
 // alergias, intolerancias y dietas (siempre se leen: cocina las necesita)
 const RE_ALERGIA = /alerg|intoler|cel[ií]ac|gluten|l[aá]cteos|lactosa|vegetar|vegan|dieta|pescad|marisc|frutos secos|anacard|pistach|kiwi|l[aá]tex|halal|diab[eé]tic|crust[aá]ce|cefal[oó]pod|s[eé]samo|nueces|cacahuet/i;
+// una alergia dicha con estas palabras se lee SIEMPRE, esté donde esté en la orden (carta, agenda, notas…)
+const RE_ALERGIA_FUERTE = /alerg|intoler|cel[ií]ac|diab[eé]tic|epipen/i;
+// rótulos sin contenido («ALERGIAS:», «INTOLERANCIAS», «ALERGIAS ALIMENTARIAS») y líneas que no son alergias aunque lleven la palabra (precios, leche sin lactosa del coffee, menús)
+const RE_SOLO_ROTULO = /^(alergias?|intolerancias?|alerg[eé]nos?|dietas? especiales?|alergias alimentarias|generales)[\s:\/\-–]*((e|y|y\/o)\s+(alergias?|intolerancias?))?[\s:\/\-–]*$/i;
+const RE_NO_ALERGIA = /leche sin lactosa|\bEUR\b|servicio de|paella|\bmen[uú]s?\b|buffet|c[oó]ctel|precio|€/i;
 // cabecera de reserva que sigue a las notas en el PDF (no es una nota)
 const RE_CABECERA_RESERVA = /Booking|Account Name|Contact Name|Address :|Telephone|E-mail|Catering Manager|Contract Number/i;
 
@@ -257,6 +262,12 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       continue;
     }
 
+    // --- alergias dichas en cualquier otra parte (carta, agenda, líneas «Event:»): se leen siempre
+    if (estado !== "ignorar" && estado !== "cabecera" && !RE_CABECERA_RESERVA.test(l) && !RE_PRECIO_AV.test(l) && !RE_NO_ALERGIA.test(l) &&
+      !INICIO_SECCION_IGNORADA.some((s) => l === s || l.startsWith(s + " ")) && !RE_SOLO_ROTULO.test(l)) {
+      if (RE_ALERGIA_FUERTE.test(l) || (estado === "agenda" && /^Event:/i.test(l) && RE_ALERGIA.test(l))) intolGenerales.push(l.replace(/^Event:\s*/i, "").trim());
+    }
+
     // --- «Audio / Video» metido en medio de la comida (las dos columnas del PDF se mezclan):
     // si justo después siguen platos, solo se quita el rótulo y se sigue en la comida.
     if (estado === "comida" && /^Audio \/ Video$/.test(l)) {
@@ -278,10 +289,14 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
       estado = "ignorar";
       capturandoIntol = false;
       claveNota = null;
-      enCatering = l.startsWith("Catering Notes");
+      // notas (de catering, generales, de reserva o de alojamiento): se recoge toda alergia, intolerancia o dieta
+      enCatering = /^(Catering|General|Reservation|Accommodations) Notes/.test(l);
       if (enCatering) {
-        const rc = l.replace(/^Catering Notes\s*/, "");
-        if (rc && RE_ALERGIA.test(rc)) { intolGenerales.push(rc); capturandoIntol = true; ultimaIntol = rc; }
+        const rc = l.replace(/^(Catering|General|Reservation|Accommodations) Notes\s*/, "");
+        if (rc && RE_ALERGIA.test(rc) && !RE_CABECERA_RESERVA.test(rc) && (RE_ALERGIA_FUERTE.test(rc) || !RE_NO_ALERGIA.test(rc))) {
+          if (!RE_SOLO_ROTULO.test(rc)) intolGenerales.push(rc);
+          capturandoIntol = true; ultimaIntol = rc;
+        }
         continue;
       }
       // notas generales: solo lo que importa a cocina
@@ -294,12 +309,12 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
     }
     if (estado === "ignorar" && enCatering) {
       // Catering Notes: alergias, intolerancias y dietas (celíacos, vegetarianos, halal…), con sus líneas de continuación
-      if (RE_ALERGIA.test(l) && !RE_CABECERA_RESERVA.test(l)) {
-        intolGenerales.push(l);
+      if (RE_ALERGIA.test(l) && !RE_CABECERA_RESERVA.test(l) && (RE_ALERGIA_FUERTE.test(l) || !RE_NO_ALERGIA.test(l))) {
+        if (!RE_SOLO_ROTULO.test(l)) intolGenerales.push(l);
         capturandoIntol = true;
         ultimaIntol = l;
       } else if (capturandoIntol && !RE_CABECERA_RESERVA.test(l) &&
-        (/^[•·o\-–]\s/.test(l) || /^\d+\s*x\s/i.test(l) || (ultimaIntol.length >= 60 && l.length <= 45))) {
+        (/^[•·o\-–]\s/.test(l) || /^\d+\s*(x|pax)\b/i.test(l) || /^x\s*\d/i.test(l) || (ultimaIntol.length >= 60 && l.length <= 45))) {
         intolGenerales.push(l);
         ultimaIntol = l;
       } else {
@@ -626,4 +641,7 @@ function asignarBloque(res: OdsParseada, fecha: string, b: BloqueMenu) {
   }
   s.bloques.push(b);
 }
+
+
+
 
