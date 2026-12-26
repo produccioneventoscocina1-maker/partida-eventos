@@ -40,8 +40,10 @@ self.addEventListener("fetch", (e) => {
 
   if (req.mode === "navigate") {
     // La página: primero la red (así siempre es la última versión); sin red, la guardada.
+    // «no-cache» obliga a preguntar al servidor si hay versión nueva: GitHub Pages deja guardar la página 10 minutos
+    // y sin esto, justo después de publicar, se seguía abriendo la versión anterior.
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((r) => {
           if (r.ok) {
             const copia = r.clone();
