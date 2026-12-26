@@ -168,7 +168,9 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   const porcion = receta.porcion == null ? null : Number(receta.porcion);
   const rendimiento = receta.rendimiento == null ? null : Number(receta.rendimiento);
   const racionesBase = porcion && rendimiento ? Math.floor(rendimiento / porcion) : null;
-  const gramosBase = rendimiento ?? (porcion ? porcion * 10 : 1000);
+  // Sin peso por ración y con todo calculado por unidad: se escala por raciones, no por gramos.
+  const porRacion = !porcion && ingredientes.some((i) => i.seccion === "base" && i.por === "unidad" && i.cantidad != null);
+  const gramosBase = porRacion ? 1 : rendimiento ?? (porcion ? porcion * 10 : 1000);
   const [medida, setMedida] = useState<"g" | "kg">("g");
   const factor = medida === "kg" ? 1000 : 1;
   const enMedida = (g: number) => String(Math.round((g / factor) * 1000) / 1000).replace(".", ",");
@@ -240,14 +242,14 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
               <h3 className="text-lg font-bold">Ingredientes</h3>
               <div className="flex flex-wrap items-end gap-2">
                 <label className="etiqueta">
-                  Cantidad a producir ({medida})
+                  {porRacion ? "Raciones a producir" : `Cantidad a producir (${medida})`}
                   <input
                     type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => setTexto(e.target.value)}
                     onFocus={(e) => e.target.select()}
                     className="campo !w-32 text-right font-bold tabular-nums"
                   />
                 </label>
-                <div className="flex gap-1 rounded-xl bg-stone-200 p-1 print:hidden" aria-label="Unidad">
+                {!porRacion && <div className="flex gap-1 rounded-xl bg-stone-200 p-1 print:hidden" aria-label="Unidad">
                   {(["g", "kg"] as const).map((m) => (
                     <button
                       key={m} type="button" onClick={() => cambiarMedida(m)} aria-pressed={medida === m}
@@ -256,7 +258,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                       {m}
                     </button>
                   ))}
-                </div>
+                </div>}
                 {texto != null && (
                   <button onClick={() => setTexto(null)} className="btn print:hidden">Receta base</button>
                 )}
@@ -264,7 +266,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
             </div>
             <ul className="divide-y divide-stone-200">
               {base.map((i) => {
-                const q = cantidadIngrediente(i, receta, gramos, "g");
+                const q = cantidadIngrediente(i, receta, gramos, porRacion ? "racion" : "g");
                 return (
                   <li key={i.id} className="flex items-baseline justify-between gap-3 py-2.5">
                     <span className="text-sm">
