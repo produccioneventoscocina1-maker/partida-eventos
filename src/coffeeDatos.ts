@@ -109,13 +109,29 @@ export async function crearFichasModificadas(semana: Semana): Promise<boolean> {
   const pendientes = semana.servicios.filter((x) => !x.menu_id && x.pax && esCoffeePropio(x.menu_texto)
     && semana.platos.some((p) => p.servicio_id === x.id));
   let cambio = false;
+  if (!pendientes.length) return false;
+  const firma = (l: { componente: string; unidad: string }[]) => l.map((y) => `${y.componente}|${y.unidad}`).sort().join("¦");
+  // Los tres coffees establecidos (Básico, Completo 1 y 2): si los platos de la orden son justo los de uno, se usa ese.
+  const establecidos = datos<{ id: string; nombre: string }[]>(
+    await supabase.from("menus").select("id,nombre").eq("area", "coffees").not("nombre", "ilike", "Coffee modificado%"),
+  );
+  const lineasEstablecidas = establecidos.length
+    ? datos<{ menu_id: string; componente: string; unidad: string }[]>(
+        await supabase.from("menu_lineas").select("menu_id,componente,unidad").in("menu_id", establecidos.map((m) => m.id)),
+      )
+    : [];
   for (const x of pendientes) {
     const platos = semana.platos.filter((p) => p.servicio_id === x.id).map((p) => p.descripcion);
     const { lineas, sinReceta } = lineasDeCoffeeModificado(platos, semana.recetas);
     if (!lineas.length) continue;
+    const igualA = establecidos.find((m) => firma(lineasEstablecidas.filter((l) => l.menu_id === m.id)) === firma(lineas));
+    if (igualA) {
+      datos(await supabase.from("servicios").update({ menu_id: igualA.id }).eq("id", x.id));
+      cambio = true;
+      continue;
+    }
     const cliente = clienteCorto(semana.reservas.find((r) => r.id === x.ods_id)?.nombre_reserva);
     const base = `Coffee modificado · ${cliente} ${x.fecha.slice(8)}-${x.fecha.slice(5, 7)} ${(x.hora_inicio ?? "").slice(0, 5)}`.trim();
-    const firma = (l: { componente: string; unidad: string }[]) => l.map((y) => `${y.componente}|${y.unidad}`).sort().join("¦");
 
     let menuId: string | null = null;
     for (let n = 1; n <= 9 && !menuId; n++) {

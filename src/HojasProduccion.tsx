@@ -7,6 +7,7 @@ import { gruposFueraDeTemporada, temporadaDe } from "./servicios";
 import { compararConBase, type PlatoBase } from "./comparaMenu";
 import { crearFingersModificados, NOTA_PLATO_NUEVO } from "./fingerModificado";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
+import { unirLibros, type HojaParaUnir } from "./unirLibros";
 
 type Menu = { id: string; nombre: string; area: string };
 type LineaDB = {
@@ -78,6 +79,8 @@ export default function HojasProduccion() {
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [cargando, setCargando] = useState(true);
+  // Las plantillas matriz (los Excel oficiales de cada menú) van en su propia pestaña, solo para el administrador.
+  const [vista, setVista] = useState<"hojas" | "plantillas">("hojas");
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -267,13 +270,22 @@ export default function HojasProduccion() {
       }
       if (estado === "publicada") {
         const nombres: string[] = [];
+        const hechos = new Map<Bloque, Uint8Array>();
         for (const b of bloques) {
           const a = await archivoDe(b);
+          hechos.set(b, a.datos);
           const sub = await supabase.storage.from("hojas").upload(`${hoja.id}/${a.nombre}`, a.datos, {
             upsert: true, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           });
           if (sub.error) throw sub.error;
           nombres.push(a.nombre);
+        }
+        // además, un solo Excel con todas las hojas, para que cocina no tenga que bajarlas una a una
+        if (bloques.length > 1) {
+          const todas = await supabase.storage.from("hojas").upload(`${hoja.id}/${nombreTodas()}`, await todasEnUno(hechos), {
+            upsert: true, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          });
+          if (todas.error) throw todas.error;
         }
         cambios.publicado_en = new Date().toISOString();
         cambios.archivo_excel_path = `${hoja.id}/`;
@@ -318,6 +330,28 @@ export default function HojasProduccion() {
     setMsg(null);
     try { const a = await archivoDe(b); descargar(a.nombre, a.datos); }
     catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
+  }
+
+  // Un solo Excel con todas las hojas de la semana, una pestaña por hoja y por orden de fecha.
+  const nombreTodas = () => nombreArchivo(`Todas las hojas - semana ${lunes}`) + ".xlsx";
+  const pestanaDe = (b: Bloque) => {
+    const n = b.menu.nombre.replace(/Finger Opción /i, "Finger ").replace(/\s*modificado\s*·\s*/i, " mod. ");
+    const s = b.servs[0];
+    return /mod\./.test(n) ? n : `${n} ${s.fecha.slice(8)}-${s.fecha.slice(5, 7)}`;
+  };
+  async function todasEnUno(archivos?: Map<Bloque, Uint8Array>): Promise<Uint8Array> {
+    const orden = [...bloques].sort((a, c) => `${a.servs[0].fecha}${a.servs[0].hora_inicio ?? ""}`.localeCompare(`${c.servs[0].fecha}${c.servs[0].hora_inicio ?? ""}`));
+    const hojas: HojaParaUnir[] = [];
+    for (const b of orden) hojas.push({ nombre: pestanaDe(b), datos: archivos?.get(b) ?? (await archivoDe(b)).datos });
+    return unirLibros(hojas);
+  }
+  async function bajarTodas() {
+    setMsg(null); setOcupado(true);
+    try {
+      descargar(nombreTodas(), await todasEnUno());
+      setMsg({ tipo: "ok", texto: `Excel con las ${bloques.length} hojas de la semana descargado: una pestaña por hoja.` });
+    } catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
+    finally { setOcupado(false); }
   }
 
   async function bajarPublicado(nombre: string) {
@@ -389,7 +423,23 @@ export default function HojasProduccion() {
       )}
       {cargando && <p className="text-sm text-stone-500">Cargando…</p>}
 
-      {esAdmin && !cargando && (
+      {esAdmin && (
+        <nav className="flex gap-1 rounded-2xl bg-stone-200 p-1 print:hidden" aria-label="Vista">
+          {([["hojas", "Hojas de la semana"], ["plantillas", "Plantillas matriz"]] as const).map(([v, texto]) => (
+            <button
+              key={v} onClick={() => setVista(v)} aria-pressed={vista === v}
+              className={`min-h-12 flex-1 rounded-xl text-sm font-bold ${vista === v ? "bg-white text-bosque-900 shadow" : "text-stone-600"}`}
+            >
+              {texto}
+              {v === "plantillas" && menus.some((m) => !plantillas.has(m.id)) && (
+                <span className="chip chip-aviso ml-2">faltan {menus.filter((m) => !plantillas.has(m.id)).length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {esAdmin && !cargando && vista === "hojas" && (
         <section className="tarjeta space-y-3 p-4 print:hidden">
           <h2 className="text-lg font-bold">Servicios de Eventos de esta semana ({servs.length})</h2>
           {servs.length === 0 ? (
@@ -423,7 +473,7 @@ export default function HojasProduccion() {
         </section>
       )}
 
-      {hoja && (
+      {hoja && (!esAdmin || vista === "hojas") && (
         <section className="space-y-4">
           <div className="tarjeta flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
@@ -432,6 +482,11 @@ export default function HojasProduccion() {
             </div>
             <div className="flex flex-wrap gap-2 print:hidden">
               <button onClick={() => window.print()} className="btn"><Icono nombre="imprimir" className="h-4 w-4" />Imprimir</button>
+              {esAdmin && bloques.length > 1 && (
+                <button disabled={ocupado} onClick={bajarTodas} className="btn btn-cobre">
+                  <Icono nombre="descargar" className="h-4 w-4" />{ocupado ? "Trabajando…" : `Descargar todas en un Excel (${bloques.length})`}
+                </button>
+              )}
               {esAdmin && (<>
                 {hoja.estado === "borrador" && <button disabled={ocupado} onClick={() => cambiarEstado("en_revision")} className="btn">Enviar a revisión</button>}
                 {hoja.estado === "en_revision" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="btn btn-primario">Aprobar</button>}
@@ -446,8 +501,8 @@ export default function HojasProduccion() {
             <div className="tarjeta p-4 print:hidden">
               <p className="mb-2 text-sm font-bold">Excel para imprimir</p>
               <ul className="flex flex-wrap gap-2">
-                {archivos.map((n) => (
-                  <li key={n}><button onClick={() => bajarPublicado(n)} className="btn btn-sm"><Icono nombre="descargar" className="h-4 w-4" />{n}</button></li>
+                {[...archivos].sort((a, c) => Number(c.startsWith("Todas")) - Number(a.startsWith("Todas")) || a.localeCompare(c)).map((n) => (
+                  <li key={n}><button onClick={() => bajarPublicado(n)} className={`btn btn-sm ${n.startsWith("Todas") ? "btn-cobre" : ""}`}><Icono nombre="descargar" className="h-4 w-4" />{n}</button></li>
                 ))}
               </ul>
             </div>
@@ -542,9 +597,9 @@ export default function HojasProduccion() {
         <p className="vacio">Todavía no hay una hoja de producción publicada para esta semana.</p>
       )}
 
-      {esAdmin && (
+      {esAdmin && vista === "plantillas" && (
         <section className="tarjeta space-y-3 p-4 print:hidden">
-          <h2 className="text-lg font-bold">Plantillas Excel</h2>
+          <h2 className="text-lg font-bold">Plantillas matriz (Excel oficiales)</h2>
           <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-6 text-center text-sm font-bold text-bosque-800 hover:border-bosque-500">
             <Icono nombre="subir" />

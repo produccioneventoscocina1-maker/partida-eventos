@@ -588,7 +588,8 @@ function nuevoServicio(
   }
   // 2) Si no, el primer número es el de personas y la sala se reconoce al final del nombre.
   if (!sala) {
-    const m = t.match(/^(.*?)\s+(\d{1,4})\s*(.*)$/);
+    // (un número seguido de un guion, como el «1» de «HALL DESPACHOS 1-4», es parte del nombre de la sala, no las personas)
+    const m = t.match(/^(.*?)\s+(\d{1,4})(?!\d)(?!\s*-\s*\d)\s*(.*)$/);
     if (m) {
       funcionSala = m[1];
       paxAgenda = Number(m[2]);

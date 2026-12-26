@@ -54,7 +54,7 @@ const GRUPOS: [string, RegExp | null][] = [
   ["Bollería salada", /malla de|quiche/i],
   ["Bollería dulce", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|bretzel|suso|capricho|caprice|sneken/i],
   ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
-  ["Rellenos", /relleno|philly|librito|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs|calamar/i],
+  ["Rellenos", /relleno|philly|librito|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs|calamar|queso semicurado/i],
   ["Salsas y cremas", null],
 ];
 const ORDEN = ["Panes", "Rellenos", "Bollería salada", "Bollería dulce", "Tarta y muffins", "Saludables", "Vasitos", "Salsas y cremas"];

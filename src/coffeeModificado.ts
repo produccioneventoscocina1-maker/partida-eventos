@@ -8,11 +8,12 @@ import { grupoDeProducto } from "./totalesCoffee";
 export const esCoffeeModificado = (texto: string | null | undefined) => /modificad|personaliz/i.test(texto ?? "");
 
 /**
- * Coffee con menú propio: lo dice su nombre (modificado / personalizado) o tiene un nombre que no es de la carta
- * («COFFEE BREAK CURSO DE RESIDENTES»). Los nombres de la carta son Básico y Completo 1/2.
+ * Coffee con menú propio: todo coffee de la orden que no se ha reconocido como uno de los tres establecidos
+ * (Básico, Completo 1, Completo 2) se monta solo con sus platos. Se llama siempre sin ficha asignada, así que
+ * da igual que el nombre diga «completo» («Coffee Break Completo» con otros platos también es propio): lo que
+ * decide es lo que lleva, y eso se compara con los tres establecidos al crear la ficha.
  */
-export const esCoffeePropio = (texto: string | null | undefined) =>
-  esCoffeeModificado(texto) || (!!texto && !/\bb[aá]sico\b|\bcompleto\b/i.test(texto));
+export const esCoffeePropio = (texto: string | null | undefined) => !!texto?.trim();
 
 export interface LineaFicha {
   orden: number; componente: string; unidad: Unidad; cantidad_por_pax: number; porcentaje: number;
@@ -60,6 +61,10 @@ export function lineasDeCoffeeModificado(
     } else if (/philly/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Philly steak", "ud", 1, 1, null, receta("Relleno Philly steak"));
+    } else if (/queso semicurado/.test(t)) {
+      // Bocatín de queso semicurado (cocina, 26-12): pan flauta con un librito de 3 cuñas de queso semicurado.
+      poner("Flautas", "ud", 1, 1, "Mini bocadillo");
+      poner("Queso semicurado (cuñas)", "ud", 3, 1, "Librito: 3 cuñas por bocadillo");
     } else if (/librito|pavo.*brie/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Librito de jamón de pavo y queso brie", "ud", 1, 1, null, receta("Relleno librito de pavo y brie"));
