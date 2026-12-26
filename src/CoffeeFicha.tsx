@@ -31,7 +31,7 @@ export default function CoffeeFicha({
   const hechasTotal = tareas.filter(estaHecha).length;
   const pasos = (receta.instrucciones ?? "").split("\n").filter(Boolean);
   const turnos = turnosDe(servicio);
-  const notas = [linea.notas, turnos.length > 1 && `Se sirve a las ${turnos.join(" · ")}`, servicio.notas, servicio.intolerancias && `Intolerancias: ${servicio.intolerancias}`]
+  const notas = [linea.notas, turnos.length > 1 && `Se sirve ${turnos.length} veces (${turnos.join(" · ")}): las cantidades son para cada vez`, servicio.notas, servicio.intolerancias && `Intolerancias: ${servicio.intolerancias}`]
     .filter(Boolean) as string[];
 
   useEffect(() => {

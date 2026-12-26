@@ -80,10 +80,9 @@ function hojaEventos(eventos: EventoExcel[]): string {
     ]);
     if (e.notas) poner([[1, E.nota, e.notas]]);
 
-    const veces = ["", "", "dos", "tres", "cuatro", "cinco"][e.turnos.length] ?? String(e.turnos.length);
     e.filas.forEach((f, i) => {
       const celdas: Celda[] = [[1, E.normal, f.producto], [2, E.cantidad, f.cantidad], [3, E.normal, f.unidad], [4, E.casilla]];
-      if (i === 0 && e.turnos.length > 1) celdas.push([5, E.aviso, `Tiene ${veces} repeticiones (${e.turnos.join(" y ")})`]);
+      if (i === 0 && e.turnos.length > 1) celdas.push([5, E.aviso, `Se sirve ${e.turnos.length} veces (${e.turnos.join(" · ")}): cantidades para cada vez`]);
       poner(celdas);
     });
     poner([]);

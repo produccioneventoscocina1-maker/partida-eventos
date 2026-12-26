@@ -67,6 +67,11 @@ export function lineasDeCoffeeModificado(
       poner("Mini chapata", "ud", 1, 1);
       poner("Jamón ración", "ud", 1, 1, "1 ración = 2 lonchas");
       poner("Tumaca", "g", 10, 1, "10 g por bocadillo");
+    } else if (/calamar/.test(t)) {
+      // Chapatita de calamares (cocina, 26-12): mini chapata + 2 anillas de calamar + 10 g de alioli de lima por bocadillo.
+      poner("Mini chapata", "ud", 1, 1);
+      poner("Anillas de calamar", "ud", 2, 1, "2 anillas por bocadillo");
+      poner("Alioli de lima", "g", 10, 1, "10 g por bocadillo");
     } else if (/tortilla/.test(t)) {
       // Como el coffee «Sabor y Tradición»: flauta de tortilla con mayo-piquillo.
       poner("Flautas", "ud", 1, 1, "Mini baguette de tortilla");

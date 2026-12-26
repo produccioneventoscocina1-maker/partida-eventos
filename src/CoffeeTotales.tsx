@@ -66,7 +66,7 @@ export default function CoffeeTotales({ dias, grupos, faltan, repetidos }: Props
       )}
       {repetidos.length > 0 && (
         <p className="aviso aviso-alerta">
-          Se sirven más de una vez y aquí cuentan <b>una sola</b>: {repetidos.join(" · ")}.
+          Se sirven más de una vez y aquí cuentan <b>todas las veces</b> (cada repetición es un coffee completo): {repetidos.join(" · ")}.
         </p>
       )}
       {!dias.length ? (

@@ -466,7 +466,7 @@ export default function Coffee() {
               <span className="chip"><Icono nombre="lugar" className="h-3.5 w-3.5" />{s.sala ?? "Sin salón"}</span>
               <span className="chip"><Icono nombre="usuarios" className="h-3.5 w-3.5" />{s.pax ?? "?"} pax</span>
               {turnosDe(s).length > 1 && (
-                <span className="chip chip-cobre !whitespace-normal"><Icono nombre="reloj" className="h-3.5 w-3.5" />Se sirve a las {turnosDe(s).join(" · ")}</span>
+                <span className="chip chip-cobre !whitespace-normal"><Icono nombre="reloj" className="h-3.5 w-3.5" />Se sirve {turnosDe(s).length} veces: {turnosDe(s).join(" · ")} (las cantidades son para cada vez)</span>
               )}
               {semana?.menus.filter((m) => m.id === s.menu_id).map((m) => <span key={m.id} className="chip chip-ok !whitespace-normal">{m.nombre}</span>)}
               {esAdmin && s.menu_id && (

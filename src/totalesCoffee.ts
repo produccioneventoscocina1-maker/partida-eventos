@@ -1,6 +1,6 @@
 // Totales de la semana (producción, por día) y pedido (lo que hay que comprar).
 import {
-  cantidadEfectiva, cantidadIngrediente,
+  cantidadEfectiva, cantidadIngrediente, turnosDe,
   type HojaLinea, type Ingrediente, type MenuLinea, type Receta, type Servicio, type Unidad,
 } from "./coffeeReglas";
 
@@ -54,7 +54,7 @@ const GRUPOS: [string, RegExp | null][] = [
   ["Bollería salada", /malla de|quiche/i],
   ["Bollería dulce", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|bretzel|suso|capricho|caprice|sneken/i],
   ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
-  ["Rellenos", /relleno|philly|librito|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs/i],
+  ["Rellenos", /relleno|philly|librito|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs|calamar/i],
   ["Salsas y cremas", null],
 ];
 const ORDEN = ["Panes", "Rellenos", "Bollería salada", "Bollería dulce", "Tarta y muffins", "Saludables", "Vasitos", "Salsas y cremas"];
@@ -88,7 +88,8 @@ export function totalesDeSemana(
     const s = l.servicio_id ? porServicio.get(l.servicio_id) : undefined;
     if (!s) continue;
     const receta = recetas.find((r) => r.id === l.receta_id);
-    const cantidad = cantidadEfectiva(l);
+    // Cada repetición es un coffee completo nuevo (confirmado 26-12): las cantidades se producen y se piden otra vez por cada hora de servicio.
+    const cantidad = cantidadEfectiva(l) * Math.max(1, turnosDe(s).length);
     if (!SE_COMPRA.test(l.producto) && !SE_COMPRA.test(receta?.nombre ?? "")) {
       dias.add(s.fecha);
       sumar(productos, l.producto, l.unidad, s.fecha, cantidad);

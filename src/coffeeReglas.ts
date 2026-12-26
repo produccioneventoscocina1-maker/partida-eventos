@@ -139,9 +139,12 @@ export function horasEn(texto: string): string[] {
   return [...new Set(horas)].sort();
 }
 
+/** Un coffee permanente se repone cada 4 horas salvo que la orden diga otra cosa. */
+const HORAS_ENTRE_REPETICIONES = 4;
+
 /**
- * Se leen de la orden: las horas escritas en las notas o, en un coffee PERMANENTE "(4H)" o
- * "cada 4 horas", una repetición cada 4 horas desde la hora de inicio.
+ * Se leen de la orden: las horas escritas en las notas o, en un coffee PERMANENTE, una repetición
+ * cada 4 horas (o las que ponga «(8H)», «cada 6 horas») desde la hora de inicio y mientras no se llegue a la hora de fin.
  * "repeticiones" solo se rellena en los eventos añadidos a mano (no tienen orden).
  */
 export function repeticionesDe(s: Servicio): string[] {
@@ -151,12 +154,15 @@ export function repeticionesDe(s: Servicio): string[] {
   const inicio = hora(s.hora_inicio);
   const fin = hora(s.hora_fin);
   // En las notas solo cuentan las horas completas (11:00, 11h), nunca números sueltos ni el "(4H)".
-  const escritas = texto.replace(/\(\s*\d{1,2}\s*h\s*\)/gi, " ").match(/\b([01]?\d|2[0-3])(:[0-5]\d|h([0-5]\d)?)(?!\d)/g) ?? [];
+  const escritas = texto.replace(/\(\s*\+?\s*\d{1,2}\s*h\s*\)/gi, " ").match(/\b([01]?\d|2[0-3])(:[0-5]\d|h([0-5]\d)?)(?!\d)/g) ?? [];
   const horas = horasEn(escritas.join(" ")).filter((h) => h !== inicio && h !== fin);
   if (horas.length) return horas;
   const escrito = texto.match(/cada\s+(\d{1,2})\s*(?:h\b|horas)/i)?.[1];
-  const entreParentesis = /permanente/i.test(texto) ? texto.match(/\(\s*(\d{1,2})\s*h\s*\)/i)?.[1] : undefined;
-  const cada = Number(escrito ?? entreParentesis ?? 0);
+  // «(4H)», «(+4H)», «(8H)»: cada cuántas horas se repite. Un permanente sin número («BÁSICO PERMANENTE», «JORNADA COMPLETA»)
+  // se repite cada 4 horas, que es lo habitual.
+  const permanente = /permanente/i.test(texto);
+  const entreParentesis = permanente ? texto.match(/\(\s*\+?\s*(\d{1,2})\s*h\s*\)/i)?.[1] : undefined;
+  const cada = Number(escrito ?? entreParentesis ?? (permanente ? HORAS_ENTRE_REPETICIONES : 0));
   if (!cada || !inicio || !fin) return [];
   const [h, m] = inicio.split(":");
   const cadaHoras: string[] = [];
