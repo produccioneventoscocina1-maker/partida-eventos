@@ -9,7 +9,7 @@
  * Versión del lector. SUBIRLA cada vez que cambie la forma de leer las órdenes: al entrar un administrador,
  * la app relee los PDF ya guardados con una versión menor y actualiza sus servicios (releerOds.ts).
  */
-export const VERSION_LECTURA = 4;
+export const VERSION_LECTURA = 5;
 
 export interface Plato {
   seccion: string;
@@ -457,8 +457,8 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
   if (intolUnicas.length) res.intolerancias = limpiarSensible(intolUnicas.join("; "));
 
   // Las copas (barra libre, «COPAS MARCAS STANDAR»…) son bebida, no cocina: no se leen.
-  res.servicios = res.servicios.filter((s) => !(s.bloques.length > 0 && s.bloques.every((b) => RE_SOLO_BEBIDA.test(b.menuTexto.trim()))));
-  for (const s of res.servicios) s.bloques = s.bloques.filter((b) => !RE_SOLO_BEBIDA.test(b.menuTexto.trim()));
+  res.servicios = res.servicios.filter((s) => !(s.bloques.length > 0 && s.bloques.every(esBloqueDeBebida)));
+  for (const s of res.servicios) s.bloques = s.bloques.filter((b) => !esBloqueDeBebida(b));
   // Solo interesa la comida: montajes, salas, guardarropa, lactancia, staff, azafatas, etc. son de otro departamento (los maîtres).
   const antes = res.servicios.length;
   res.servicios = res.servicios.filter(esServicioDeComida);
@@ -476,12 +476,20 @@ const RE_COMIDA =
   /coffee|caf[eé]\b|cocktail|c[oó]ctel|coctel|cocktel|finger|buffet|desayuno|almuerzo|lunch|\bcena|dinner|comida|men[uú]|vino|brunch|merienda|\bcopas?\b|catering|welcome|ap[eé]ritivo|refresco|pausa|\bbreak\b|barra libre|\bgala\b|picoteo|[aá]gape|snack|bocadillo|tapas|brindis|bebida|bienvenida|paella|degustaci|banquete|working|pensi[oó]n|tentempi[eé]|champ[aá]n|champagne|\bcava\b|sangr[ií]a|helado|postre/i;
 // Copas y barra libre: solo bebida, de otro departamento (no se leen ni se avisa de ellas).
 const RE_SOLO_BEBIDA = /^(copas?\b|barra libre|open bar)/i;
+/**
+ * Bloque de bebida (no se lee): copas y barra libre por su nombre, o un bloque sin ningún plato cuya «comida» son solo
+ * bebidas (p. ej. «VERMUT CON ARTE»: cervezas y refrescos variados). Un coffee no cuenta: el Básico no trae platos
+ * escritos (lleva solo cookies) y sí es de cocina.
+ */
+export const esBloqueDeBebida = (b: { menuTexto: string; platos: unknown[]; bebidas: unknown[] }) =>
+  RE_SOLO_BEBIDA.test(b.menuTexto.trim())
+  || (b.platos.length === 0 && b.bebidas.length > 0 && !/coffee|caf[eé]|b[aá]sico|desayuno|\bbreak\b/i.test(b.menuTexto));
 // Servicios de montaje y de espacios, que no son de cocina aunque la sala lleve un buffet cerca.
 const RE_NO_COMIDA = /^(montaje|guardarropa|staff|azafat|lactancia|sala\b|camerino|hospitality|secretar[ií]a|bloqueo|auditorio|reuni[oó]n|reunion|plenaria|inauguraci)/i;
 
 /** Un servicio es de comida si trae menú en la sección «Food» o su nombre habla de comida o bebida. */
 export function esServicioDeComida(s: ServicioAgenda): boolean {
-  if (s.bloques.length) return !s.bloques.every((b) => RE_SOLO_BEBIDA.test(b.menuTexto.trim()));
+  if (s.bloques.length) return !s.bloques.every(esBloqueDeBebida);
   if (RE_SOLO_BEBIDA.test(s.funcion.trim())) return false; // «COPAS DESPEDIDA»: solo bebida
   const f = `${s.funcion} ${s.montaje}`;
   if (RE_COMIDA.test(f)) return !(RE_NO_COMIDA.test(s.funcion.trim()) && !/buffet|coffee|cocktail|c[oó]ctel|cena|almuerzo|desayuno|finger|catering|lunch|vino/i.test(s.funcion));

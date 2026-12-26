@@ -48,10 +48,10 @@ export function pedidoDe(p: LineaPedido): { cuantos: number; envase: string; sob
 /** El primer grupo que coincide; lo que no coincide va a "Salsas y cremas". */
 const GRUPOS: [string, RegExp | null][] = [
   ["Saludables", /tostas? de arroz/i],
-  ["Panes", /chapat|flauta|mollete|payesit|focaccia|bagel|tosta|baguette|bocadillo|pretzel|\bpan\b/i],
+  ["Panes", /s[aá]ndwich|chapat|flauta|mollete|payesit|focaccia|bagel|tosta|baguette|bocadillo|pretzel|\bpan\b/i],
   // Clasificación de los extras según el PDF «coffes clasificación de extras» (22-12).
   ["Tarta y muffins", /muffin|bizcocho|tarta|tulipa/i],
-  ["Bollería salada", /malla de|quiche/i],
+  ["Bollería salada", /malla|quiche/i],
   ["Bollería dulce", /cookie|torrija|dots|donut|croissant|napolitana|ensaimada|hojaldre|lacito|palmerit|luna|danesa|bretzel|suso|capricho|caprice|sneken/i],
   ["Vasitos", /ch[ií]a|fruta|frutos|cubos|cacahuete/i],
   ["Rellenos", /relleno|philly|librito|jam[oó]n|tortilla|librito|queso b|carpaccio|sardina|ensalada|rodajas|piquillo grs|calamar|queso semicurado/i],

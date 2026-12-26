@@ -75,6 +75,15 @@ export function lineasDeCoffeeModificado(
     } else if (/philly/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Philly steak", "ud", 1, 1, null, receta("Relleno Philly steak"));
+    } else if (/sandwich/.test(t)) {
+      // Sándwich (cocina, 26-12): 2 panes de molde, 3 lonchas de pavo cocido, 1 loncha de queso emmental, 2 rodajas de tomate,
+      // 20 g de lechuga o mezclum y 10 g de miel-mostaza. Va como receta, igual que la chía y la fruta.
+      poner("Sándwich de pavo, queso y vegetales", "ud", 1, 1, null, receta("Sándwich de pavo, queso y vegetales"));
+    } else if (/bolleria variada/.test(t)) {
+      // Bollería variada (cocina, 26-12): 50 % croissants, 25 % napolitanas de chocolate y 25 % de crema.
+      poner("Croissants", "ud", 0.5, 0.7, "50 % de la bollería variada");
+      poner("Napolitanas de chocolate", "ud", 0.25, 0.7, "25 % de la bollería variada");
+      poner("Napolitanas de crema", "ud", 0.25, 0.7, "25 % de la bollería variada");
     } else if (/queso semicurado/.test(t)) {
       // Bocatín de queso semicurado (cocina, 26-12): pan flauta con un librito de 3 cuñas de queso semicurado.
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
@@ -83,7 +92,14 @@ export function lineasDeCoffeeModificado(
     } else if (/librito|pavo.*brie/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Librito de jamón de pavo y queso brie", "ud", 1, 1, null, receta("Relleno librito de pavo y brie"));
-    } else if (/chapat.*jamon|chapat.*tumaca/.test(t)) {
+    } else if (/atun/.test(t) && /bocadillo|pretzel|bretzel|ensalada/.test(t)) {
+      // Mini bocadillo de ensalada de atún (cocina, 26-12): pan mini pretzel y 20 g de ensalada de atún de relleno.
+      // La receta de la ensalada de atún la entregará el cocinero: hasta entonces solo se cuentan los 20 g.
+      poner("Mini pretzel", "ud", 1, 1, "Pan del mini bocadillo");
+      poner("Ensalada de atún", "g", 20, 1, "20 g de relleno por bocadillo", receta("Ensalada de atún"));
+      if (!receta("Ensalada de atún")) revisar.push(`${plato} (falta la receta de la ensalada de atún: de momento solo se cuentan los 20 g por bocadillo)`);
+    } else if (/chap\w*.*(jamon|tumaca)/.test(t)) {
+      // «chapata», «chapta» (la orden a veces la escribe mal) y «chapatita»
       poner("Mini chapata", "ud", 1, 1);
       poner("Jamón ración", "ud", 1, 1, "1 ración = 2 lonchas");
       poner("Tumaca", "g", 10, 1, "10 g por bocadillo");
@@ -99,7 +115,8 @@ export function lineasDeCoffeeModificado(
       poner("Mayo piquillo", "g", 10, 1, "10 g por bocadillo", receta("Mayo-piquillo"));
     } else if (/dots/.test(t)) {
       // Los nombres de la carta: «Mini dots de bombón» y «Mini dots classic»
-      poner(/bomb/.test(t) ? "Mini dots de bombón" : /class|clasic/.test(t) ? "Mini dots classic" : plato, "ud", 1, 1);
+      // son bollería dulce: 70 % (criterios de producción)
+      poner(/bomb/.test(t) ? "Mini dots de bombón" : /class|clasic/.test(t) ? "Mini dots classic" : plato, "ud", 1, PORCENTAJE_GRUPO["Bollería dulce"]);
     } else if (/torrija/.test(t)) {
       poner("Mini torrijas", "ud", 1, 0.65);
       if (/mascarpone/.test(t)) poner("Mousse de mascarpone", "g", 10, 0.65, "10 g por torrija");

@@ -48,7 +48,9 @@ const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-ES", {
  * Líneas de una ficha en el orden de su plantilla. Las que no tienen fila de plantilla (platos nuevos de una ficha
  * modificada) se colocan justo después de la última línea de su mismo grupo, o al final si el grupo es nuevo.
  */
-function enOrdenDePlantilla<T extends { fila_plantilla: number | null; orden: number; grupo: string | null }>(ls: T[]): T[] {
+function enOrdenDePlantilla<T extends { fila_plantilla: number | null; orden: number; grupo: string | null }>(ls: T[], porOrden = false): T[] {
+  // una ficha modificada sigue el orden de la orden de servicio (se guarda en `orden`); el Excel conserva el de su plantilla
+  if (porOrden) return [...ls].sort((a, c) => a.orden - c.orden);
   const base = ls.filter((l) => l.fila_plantilla != null).sort((a, c) => a.fila_plantilla! - c.fila_plantilla!);
   for (const n of ls.filter((l) => l.fila_plantilla == null).sort((a, c) => a.orden - c.orden)) {
     let ultimo = -1;
@@ -199,8 +201,12 @@ export default function HojasProduccion() {
     }
     return out;
   }, [servs, lineas, platosOds, basesMenu]);
-  const calc = (s: Serv, l: LineaDB) =>
+  const calcBruto = (s: Serv, l: LineaDB) =>
     fuera.has(`${s.id}|${l.id}`) ? 0 : calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+  // La hoja del FINGER ARTE (pedido del usuario, 26-12) solo usa números enteros: cada total se sube al entero siguiente.
+  const esArte = (menuId: string) => /\barte\b/i.test(menus.find((m) => m.id === menuId)?.nombre ?? "");
+  const aEntero = (menuId: string, v: number) => (esArte(menuId) && v > 0 ? Math.ceil(v - 1e-9) : v);
+  const calc = (s: Serv, l: LineaDB) => aEntero(l.menu_id, calcBruto(s, l));
 
   // ---- agrupación: un bloque = una plantilla (máx. 4 servicios) de servicios que hacen los mismos platos,
   // así lo que una orden no pide (otra temporada, pulpo o dip, plato quitado) no aparece ni en la hoja ni en el Excel.
@@ -248,7 +254,7 @@ export default function HojasProduccion() {
       if (h.error) throw h.error;
       const filas: Record<string, unknown>[] = [];
       for (const b of bloques) {
-        const ls = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id));
+        const ls = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id), /modificado/i.test(b.menu.nombre));
         for (const s of b.servs) {
           for (const l of ls) {
             if (fuera.has(`${s.id}|${l.id}`)) continue; // plato de la otra temporada: se omite
@@ -320,16 +326,17 @@ export default function HojasProduccion() {
     const ls = lineas.filter((l) => l.menu_id === b.menu.id && l.fila_plantilla);
     const lm: LineaMenu[] = ls.map((l) => ({
       id: l.id, fila: l.fila_plantilla!, grupo: l.grupo, componente: l.componente, unidad: l.unidad,
-      cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor,
+      cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor, orden: l.orden,
     }));
     const columnas: ColumnaServicio[] = b.servs.map((s) => {
       const finales: Record<number, number> = {};
       const calculadas: Record<number, number> = {};
       for (const l of ls) {
         const h = hlMap.get(`${s.id}|${l.id}`);
-        const cal = h?.cantidad_calculada ?? calc(s, l);
+        // en el FINGER ARTE el Excel lleva el total entero como cifra fija (sin fórmula, que daría decimales)
+        const cal = esArte(b.menu.id) ? calcBruto(s, l) : h?.cantidad_calculada ?? calc(s, l);
         calculadas[l.fila_plantilla!] = cal;
-        finales[l.fila_plantilla!] = h?.cantidad_final ?? cal;
+        finales[l.fila_plantilla!] = aEntero(b.menu.id, h?.cantidad_final ?? cal);
       }
       return { fecha: s.fecha, horaInicio: hh(s.hora_inicio), evento: s.ods?.nombre_reserva ?? s.funcion, pax: s.pax ?? 0, finales, calculadas };
     });
@@ -340,11 +347,11 @@ export default function HojasProduccion() {
       .filter((l) => l.menu_id === b.menu.id && !l.fila_plantilla && !l.no_va && !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)))
       .sort((a, c) => a.orden - c.orden)
       .map((l) => ({
-        grupo: l.grupo, componente: l.componente, unidad: l.unidad, cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor,
-        finales: b.servs.map((s) => hlMap.get(`${s.id}|${l.id}`)?.cantidad_final ?? calc(s, l)),
-        calculadas: b.servs.map((s) => hlMap.get(`${s.id}|${l.id}`)?.cantidad_calculada ?? calc(s, l)),
+        grupo: l.grupo, componente: l.componente, unidad: l.unidad, cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor, orden: l.orden,
+        finales: b.servs.map((s) => aEntero(b.menu.id, hlMap.get(`${s.id}|${l.id}`)?.cantidad_final ?? calc(s, l))),
+        calculadas: b.servs.map((s) => (esArte(b.menu.id) ? calcBruto(s, l) : hlMap.get(`${s.id}|${l.id}`)?.cantidad_calculada ?? calc(s, l))),
       }));
-    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm, filasOcultas, nuevas });
+    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm, filasOcultas, nuevas, reordenar: /modificado/i.test(b.menu.nombre) });
     const parte = b.partes > 1 ? ` parte ${b.parte}` : "";
     return { nombre: nombreArchivo(`${b.menu.nombre} - semana ${lunes}${parte}`) + ".xlsx", datos };
   }
@@ -532,7 +539,7 @@ export default function HojasProduccion() {
           )}
 
           {bloques.map((b) => {
-            const todas = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id));
+            const todas = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id), /modificado/i.test(b.menu.nombre));
             // Se omiten los platos de la otra temporada (si ningún servicio de la hoja los produce, ni se enseñan).
             const ls = todas.filter((l) => !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)));
             const omitidosGrupos = [...new Set(todas.filter((l) => b.servs.some((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.grupo))].filter(Boolean);
@@ -567,8 +574,8 @@ export default function HojasProduccion() {
                         const celdas = b.servs.map((s) => {
                           const omitida = fuera.has(`${s.id}|${l.id}`);
                           const h = omitida ? undefined : hlMap.get(`${s.id}|${l.id}`);
-                          const cal = h?.cantidad_calculada ?? calc(s, l);
-                          const fin = omitida ? 0 : h?.cantidad_final ?? cal;
+                          const cal = aEntero(l.menu_id, h?.cantidad_calculada ?? calc(s, l));
+                          const fin = omitida ? 0 : aEntero(l.menu_id, h?.cantidad_final ?? cal);
                           total += fin;
                           return { s, h, cal, fin, omitida };
                         });
