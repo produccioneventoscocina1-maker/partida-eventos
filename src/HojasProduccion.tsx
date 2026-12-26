@@ -368,11 +368,13 @@ export default function HojasProduccion() {
 
   return (
     <div className="space-y-6">
+      {/* Al imprimir: hoja apaisada y solo las tablas de producción */}
+      <style>{`@media print { @page { size: A4 landscape; margin: 10mm; } }`}</style>
       <Cabecera
-        sobre="Eventos"
-        titulo="Hojas de producción"
+        sobre="Hojas de producción"
+        titulo="Eventos"
         acciones={
-          <div className="flex items-center rounded-xl border border-stone-300 bg-white">
+          <div className="flex items-center rounded-xl border border-stone-300 bg-white print:hidden">
             <button onClick={() => setLunes(sumarDias(lunes, -7))} className="flex min-h-11 min-w-11 items-center justify-center rounded-l-xl hover:bg-bosque-50" aria-label="Semana anterior"><Icono nombre="izquierda" className="h-4 w-4" /></button>
             <input type="date" value={lunes} aria-label="Ir a la semana de" onChange={(e) => lunesSemana(e.target.value)} className="min-h-11 border-x border-stone-200 bg-transparent px-2 text-sm" />
             <button onClick={() => setLunes(sumarDias(lunes, 7))} className="flex min-h-11 min-w-11 items-center justify-center rounded-r-xl hover:bg-bosque-50" aria-label="Semana siguiente"><Icono nombre="derecha" className="h-4 w-4" /></button>
@@ -383,12 +385,12 @@ export default function HojasProduccion() {
       </Cabecera>
 
       {msg && (
-        <p role="status" className={`aviso ${msg.tipo === "ok" ? "aviso-ok" : "aviso-error"}`}>{msg.texto}</p>
+        <p role="status" className={`aviso print:hidden ${msg.tipo === "ok" ? "aviso-ok" : "aviso-error"}`}>{msg.texto}</p>
       )}
       {cargando && <p className="text-sm text-stone-500">Cargando…</p>}
 
       {esAdmin && !cargando && (
-        <section className="tarjeta space-y-3 p-4">
+        <section className="tarjeta space-y-3 p-4 print:hidden">
           <h2 className="text-lg font-bold">Servicios de Eventos de esta semana ({servs.length})</h2>
           {servs.length === 0 ? (
             <p className="text-sm text-stone-500">No hay servicios de Eventos guardados para esta semana. Sube las ODS en «Órdenes de servicio» y deja el área en Eventos.</p>
@@ -428,19 +430,20 @@ export default function HojasProduccion() {
               <p className="text-sm font-bold">Hoja versión {hoja.version} · <span className={`chip ${hoja.estado === "publicada" ? "chip-ok" : "chip-aviso"}`}>{ESTADOS[hoja.estado]}</span></p>
               {huerfanas && <p className="mt-1 text-xs text-amber-700">Algún servicio de la hoja ya no existe (¿volviste a subir la ODS?). Vuelve a calcular la hoja.</p>}
             </div>
-            {esAdmin && (
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 print:hidden">
+              <button onClick={() => window.print()} className="btn"><Icono nombre="imprimir" className="h-4 w-4" />Imprimir</button>
+              {esAdmin && (<>
                 {hoja.estado === "borrador" && <button disabled={ocupado} onClick={() => cambiarEstado("en_revision")} className="btn">Enviar a revisión</button>}
                 {hoja.estado === "en_revision" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="btn btn-primario">Aprobar</button>}
                 {hoja.estado === "aprobada" && <button disabled={ocupado} onClick={() => cambiarEstado("publicada")} className="btn btn-primario">Publicar para cocina</button>}
                 {(hoja.estado === "en_revision" || hoja.estado === "aprobada") && <button disabled={ocupado} onClick={() => cambiarEstado("borrador")} className="btn">Volver a borrador</button>}
                 {hoja.estado === "publicada" && <button disabled={ocupado} onClick={() => cambiarEstado("aprobada")} className="btn">Retirar publicación</button>}
-              </div>
-            )}
+              </>)}
+            </div>
           </div>
 
           {hoja.estado === "publicada" && archivos.length > 0 && (
-            <div className="tarjeta p-4">
+            <div className="tarjeta p-4 print:hidden">
               <p className="mb-2 text-sm font-bold">Excel para imprimir</p>
               <ul className="flex flex-wrap gap-2">
                 {archivos.map((n) => (
@@ -456,17 +459,17 @@ export default function HojasProduccion() {
             const ls = todas.filter((l) => !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)));
             const omitidosGrupos = [...new Set(todas.filter((l) => b.servs.some((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.grupo))].filter(Boolean);
             return (
-              <div key={`${b.menu.id}-${b.parte}`} className="tarjeta overflow-hidden">
+              <div key={`${b.menu.id}-${b.parte}`} className="tarjeta overflow-hidden print:overflow-visible print:break-inside-avoid">
                 <div className="tarjeta-titulo">
                   <h3>{b.menu.nombre}{b.partes > 1 ? ` · parte ${b.parte} de ${b.partes}` : ""}</h3>
                   {esAdmin && (
-                    <button onClick={() => bajar(b)} className="btn btn-sm btn-cobre"><Icono nombre="descargar" className="h-4 w-4" />Descargar Excel</button>
+                    <button onClick={() => bajar(b)} className="btn btn-sm btn-cobre print:hidden"><Icono nombre="descargar" className="h-4 w-4" />Descargar Excel</button>
                   )}
                 </div>
                 {omitidosGrupos.length > 0 && (
                   <p className="px-4 pb-2 text-xs text-stone-600">Omitido por la temporada de la fecha (21 mar–21 sep = verano; 22 sep–20 mar = invierno): {omitidosGrupos.join(", ")}.</p>
                 )}
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto print:overflow-visible">
                   <table className="tabla text-sm">
                     <thead>
                       <tr className="text-left align-bottom">
@@ -531,7 +534,7 @@ export default function HojasProduccion() {
               </div>
             );
           })}
-          {editable && <p className="text-xs text-stone-500">Puedes corregir cualquier cantidad: se marca en naranja y se usa en el Excel. Si escribes de nuevo la cantidad calculada, vuelve a la normal.</p>}
+          {editable && <p className="text-xs text-stone-500 print:hidden">Puedes corregir cualquier cantidad: se marca en naranja y se usa en el Excel. Si escribes de nuevo la cantidad calculada, vuelve a la normal.</p>}
         </section>
       )}
 
@@ -540,7 +543,7 @@ export default function HojasProduccion() {
       )}
 
       {esAdmin && (
-        <section className="tarjeta space-y-3 p-4">
+        <section className="tarjeta space-y-3 p-4 print:hidden">
           <h2 className="text-lg font-bold">Plantillas Excel</h2>
           <p className="text-xs text-stone-500">Sube una vez el Excel oficial de cada menú. Se guardan en un almacén privado y se usan para rellenar las hojas.</p>
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-bosque-200 bg-bosque-50 px-4 py-6 text-center text-sm font-bold text-bosque-800 hover:border-bosque-500">

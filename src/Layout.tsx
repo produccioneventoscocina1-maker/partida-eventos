@@ -11,7 +11,7 @@ interface Destino { a: string; texto: string; corto: string; icono: NombreIcono 
 const COCINA: Destino[] = [
   { a: "/panel", texto: "Panel", corto: "Panel", icono: "panel" },
   { a: "/coffee", texto: "Coffee", corto: "Coffee", icono: "coffee" },
-  { a: "/hojas", texto: "Hojas de producción", corto: "Eventos", icono: "hojas" },
+  { a: "/hojas", texto: "Eventos", corto: "Eventos", icono: "hojas" },
   { a: "/mesas", texto: "Mesas", corto: "Mesas", icono: "mesas" },
   { a: "/fichas", texto: "Fichas técnicas", corto: "Fichas", icono: "fichas" },
 ];

@@ -44,7 +44,7 @@ export default function Buscador({ esAdmin, alCerrar }: { esAdmin: boolean; alCe
       const recetas = (r.data ?? []) as Receta[];
       const secciones: [string, string, NombreIcono, boolean?][] = [
         ["Panel", "/panel", "panel"], ["Coffee · hoja de producción", "/coffee", "coffee"], ["Coffee · totales de la semana", "/coffee?vista=totales", "coffee"],
-        ["Coffee · pedidos", "/coffee?vista=pedidos", "coffee", true], ["Hojas de producción de eventos", "/hojas", "hojas"], ["Fichas técnicas", "/fichas", "fichas"], ["Gramajes", "/fichas?vista=gramajes", "cocina"], ["Tiempos de cocción", "/fichas?vista=coccion", "reloj"],
+        ["Coffee · pedidos", "/coffee?vista=pedidos", "coffee", true], ["Eventos (hojas de producción)", "/hojas", "hojas"], ["Fichas técnicas", "/fichas", "fichas"], ["Gramajes", "/fichas?vista=gramajes", "cocina"], ["Tiempos de cocción", "/fichas?vista=coccion", "reloj"],
         ["Órdenes de servicio", "/admin/ordenes", "ordenes", true], ["Usuarios", "/admin/usuarios", "usuarios", true],
       ];
       setIndice([
