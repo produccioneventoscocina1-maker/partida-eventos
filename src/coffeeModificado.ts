@@ -79,6 +79,7 @@ export function lineasDeCoffeeModificado(
       // Bocatín de queso semicurado (cocina, 26-12): pan flauta con un librito de 3 cuñas de queso semicurado.
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Queso semicurado (cuñas)", "ud", 3, 1, "Librito: 3 cuñas por bocadillo");
+      poner("Aceite de oliva", "g", 5, 1, "5 g por bocadillo");
     } else if (/librito|pavo.*brie/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Librito de jamón de pavo y queso brie", "ud", 1, 1, null, receta("Relleno librito de pavo y brie"));

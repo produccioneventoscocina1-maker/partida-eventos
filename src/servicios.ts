@@ -146,6 +146,12 @@ export function prepararServicios(
       // --- menú
       if (!b) {
         alertas.push({ severidad: "aviso", codigo: "sin_menu", mensaje: "Este servicio no tiene menú en la sección de comida de la ODS." });
+        // De la orden solo interesa la comida: un coffee que solo figura en la agenda (p. ej. «Coffee Station») y no trae
+        // menú no tiene nada que producir, así que no entra en Coffee. Si hiciera falta, se elige el área a mano.
+        if (area === "coffees") {
+          area = null;
+          alertas.push({ severidad: "info", codigo: "coffee_sin_comida", mensaje: "Sale en la agenda como coffee pero la orden no trae ningún menú de comida: no entra en producción. Si lo necesitas, elige el área Coffees." });
+        }
       } else if (!menuId) {
         alertas.push(
           area === "coffees"
