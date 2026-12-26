@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
 import { Cabecera, Icono } from "./ui";
 import { gruposFueraDeTemporada, temporadaDe } from "./servicios";
+import { compararConBase, type PlatoBase } from "./comparaMenu";
 import { crearFingersModificados, NOTA_PLATO_NUEVO } from "./fingerModificado";
 import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
 
@@ -69,6 +70,7 @@ export default function HojasProduccion() {
   const [lineas, setLineas] = useState<LineaDB[]>([]);
   const [servs, setServs] = useState<Serv[]>([]);
   const [platosOds, setPlatosOds] = useState<Record<string, string[]>>({});
+  const [basesMenu, setBasesMenu] = useState<Record<string, PlatoBase[]>>({}); // platos normales de cada menú (para los opcionales)
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const [hls, setHls] = useState<HL[]>([]);
   const [plantillas, setPlantillas] = useState<Set<string>>(new Set());
@@ -101,7 +103,15 @@ export default function HojasProduccion() {
           if (sl.error) throw sl.error;
           for (const r of sl.data ?? []) (pl[r.servicio_id as string] ??= []).push(r.descripcion as string);
         }
-        return { menusData: (m.data ?? []) as Menu[], l, servsData, pl };
+        // platos normales de los menús de la semana: sirven para omitir los opcionales (pulpo o dip) que la orden no trae
+        const bases: Record<string, PlatoBase[]> = {};
+        const ids = [...new Set(servsData.map((x) => x.menu_id).filter((x): x is string => !!x))];
+        if (ids.length) {
+          const b = await supabase.from("menu_platos_orden").select("menu_id,texto,grupo,componente,opcional").in("menu_id", ids).order("orden");
+          if (b.error) throw b.error;
+          for (const r of b.data ?? []) (bases[r.menu_id as string] ??= []).push({ texto: r.texto as string, grupo: r.grupo as string | null, componente: r.componente as string | null, opcional: !!r.opcional });
+        }
+        return { menusData: (m.data ?? []) as Menu[], l, servsData, pl, bases };
       };
       let t = await traer();
       // Un finger (u otro menú) con platos distintos a los del menú normal: se crea su ficha «… modificado · cliente fecha».
@@ -119,6 +129,7 @@ export default function HojasProduccion() {
       setLineas(t.l.map((x) => ({ ...x, cantidad_por_pax: Number(x.cantidad_por_pax), porcentaje: Number(x.porcentaje), divisor: Number(x.divisor) })));
       setServs(t.servsData);
       setPlatosOds(t.pl);
+      setBasesMenu(t.bases);
 
       const h = await supabase.from("hojas_produccion").select("*").eq("semana_inicio", lunes).eq("area", "eventos")
         .order("version", { ascending: false }).limit(1);
@@ -149,17 +160,6 @@ export default function HojasProduccion() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  // ---- agrupación: un bloque = una plantilla (máx. 4 servicios)
-  const bloques = useMemo<Bloque[]>(() => {
-    const out: Bloque[] = [];
-    for (const m of menus) {
-      const lista = servs.filter((s) => s.menu_id === m.id && (s.pax ?? 0) > 0);
-      const partes = Math.ceil(lista.length / 4);
-      for (let i = 0; i < partes; i++) out.push({ menu: m, parte: i + 1, partes, servs: lista.slice(i * 4, i * 4 + 4) });
-    }
-    return out;
-  }, [menus, servs]);
-
   // Platos de la otra temporada (otoño e invierno = invierno; primavera y verano = verano): cantidad 0.
   const fuera = useMemo(() => {
     const out = new Set<string>();
@@ -171,11 +171,38 @@ export default function HojasProduccion() {
       // líneas de la ficha marcadas con su temporada (p. ej. salmorejo = verano; sopa castellana y potaje = invierno)
       const hoy = temporadaDe(s.fecha);
       for (const l of ls) if ((l.temporada && l.temporada !== hoy) || l.no_va) out.add(`${s.id}|${l.id}`);
+      // platos opcionales del menú normal (p. ej. pulpo o dip de patata): solo se hacen si la orden los trae
+      const base = basesMenu[s.menu_id];
+      const platos = platosOds[s.id] ?? [];
+      if (base?.some((b) => b.opcional) && platos.length >= 5) {
+        for (const f of compararConBase(platos, base).faltan) {
+          if (f.opcional && f.grupo) for (const l of ls) if (l.grupo === f.grupo) out.add(`${s.id}|${l.id}`);
+        }
+      }
     }
     return out;
-  }, [servs, lineas, platosOds]);
+  }, [servs, lineas, platosOds, basesMenu]);
   const calc = (s: Serv, l: LineaDB) =>
     fuera.has(`${s.id}|${l.id}`) ? 0 : calcular(s.pax ?? 0, { cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor });
+
+  // ---- agrupación: un bloque = una plantilla (máx. 4 servicios) de servicios que hacen los mismos platos,
+  // así lo que una orden no pide (otra temporada, pulpo o dip, plato quitado) no aparece ni en la hoja ni en el Excel.
+  const bloques = useMemo<Bloque[]>(() => {
+    const out: Bloque[] = [];
+    for (const m of menus) {
+      const lista = servs.filter((s) => s.menu_id === m.id && (s.pax ?? 0) > 0);
+      const ls = lineas.filter((l) => l.menu_id === m.id);
+      const grupos = new Map<string, Serv[]>();
+      for (const s of lista) {
+        const firma = ls.filter((l) => fuera.has(`${s.id}|${l.id}`)).map((l) => l.id).join(",");
+        grupos.set(firma, [...(grupos.get(firma) ?? []), s]);
+      }
+      const trozos: Serv[][] = [];
+      for (const g of grupos.values()) for (let i = 0; i < g.length; i += 4) trozos.push(g.slice(i, i + 4));
+      trozos.forEach((sv, i) => out.push({ menu: m, parte: i + 1, partes: trozos.length, servs: sv }));
+    }
+    return out;
+  }, [menus, servs, lineas, fuera]);
 
   const sinFicha = servs.filter((s) => !s.menu_id || !(s.pax && s.pax > 0));
   const hlMap = useMemo(() => {
@@ -537,3 +564,5 @@ export default function HojasProduccion() {
     </div>
   );
 }
+
+

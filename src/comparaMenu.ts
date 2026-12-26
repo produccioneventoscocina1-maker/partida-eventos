@@ -1,17 +1,17 @@
-// Compara los platos que trae una orden de servicio con los del menú normal («Finger Opción 2», …)
+﻿// Compara los platos que trae una orden de servicio con los del menú normal («Finger Opción 2», …)
 // para detectar un menú modificado (lógica pura, sin base de datos).
 import { normalizar } from "./ods";
 
 /** Un plato del menú normal tal como lo escribe la orden, y a qué grupo (y componente) de la ficha corresponde. */
-export interface PlatoBase { texto: string; grupo: string | null; componente: string | null }
+export interface PlatoBase { texto: string; grupo: string | null; componente: string | null; opcional?: boolean }
 
 const STOP = new Set(["de", "del", "la", "el", "los", "las", "con", "y", "en", "su", "sus", "al", "un", "una", "para", "por"]);
 // líneas de la orden que no son platos (notas de alergias, separadores…)
 const RUIDO = /^(catering notes|alergias|alergenos|alérgenos|intolerancias|general notes|_+$)/i;
 
-/** «SOPAS: Consomé asiático» → «Consomé asiático» */
+/** «SOPAS: Consomé asiático» → «Consomé asiático»; «Verano: Gazpacho…» → «Gazpacho…» */
 export function limpiarPlato(p: string): string {
-  return p.replace(/^[A-ZÁÉÍÓÚÑ ]+:\s*/, "").trim();
+  return p.replace(/^[A-ZÁÉÍÓÚÑ ]+:\s*/, "").replace(/^(verano|invierno)\s*:\s*/i, "").replace(/^[-–•]\s*/, "").trim();
 }
 
 /** Raíces de las palabras con sentido (5 letras): «garbanzos» y «garbanzo», «aceituning» y «aceitunas» coinciden. */
@@ -68,3 +68,5 @@ export function buscarConocido<T extends { texto: string }>(plato: string, conoc
 export function lineaDeAusente(l: { grupo: string | null; componente: string }, faltan: PlatoBase[]): boolean {
   return faltan.some((f) => !!f.grupo && l.grupo === f.grupo && (!f.componente || l.componente === f.componente));
 }
+
+

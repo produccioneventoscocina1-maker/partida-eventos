@@ -6,6 +6,7 @@
 import { supabase } from "./supabase";
 import { clienteCorto } from "./coffeeModificado";
 import { buscarConocido, compararConBase, lineaDeAusente, type PlatoBase } from "./comparaMenu";
+import { temporadaDe } from "./servicios";
 
 export const DESCRIPCION_FINGER_AUTO = "Creada desde la orden de servicio.";
 export const NOTA_PLATO_NUEVO = "Plato nuevo de la orden: falta el gramaje";
@@ -44,13 +45,22 @@ async function crearFingersModificadosInterna(
 ): Promise<boolean> {
   const idsMenus = [...new Set(servicios.map((s) => s.menu_id).filter((x): x is string => !!x))];
   if (!idsMenus.length) return false;
-  const filasBase = ok<{ menu_id: string; orden: number; texto: string; grupo: string | null; componente: string | null }[] | null>(await supabase.from("menu_platos_orden").select("menu_id,orden,texto,grupo,componente").in("menu_id", idsMenus).order("orden")) ?? [];
+  const filasBase = ok<{ menu_id: string; orden: number; texto: string; grupo: string | null; componente: string | null; opcional: boolean }[] | null>(await supabase.from("menu_platos_orden").select("menu_id,orden,texto,grupo,componente,opcional").in("menu_id", idsMenus).order("orden")) ?? [];
   if (!filasBase.length) return false;
   const base = new Map<string, PlatoBase[]>();
   for (const f of filasBase) {
     const lista = base.get(f.menu_id) ?? [];
-    lista.push({ texto: f.texto, grupo: f.grupo, componente: f.componente });
+    lista.push({ texto: f.texto, grupo: f.grupo, componente: f.componente, opcional: f.opcional });
     base.set(f.menu_id, lista);
+  }
+
+  // temporadas de cada plato de la ficha (grupo → temporadas de sus líneas): un plato de la otra temporada ya se omite solo
+  const temporadas = new Map<string, Map<string, Set<string | null>>>();
+  for (const id of base.keys()) {
+    const ls = ok<{ grupo: string | null; temporada: string | null }[] | null>(await supabase.from("menu_lineas").select("grupo,temporada").eq("menu_id", id)) ?? [];
+    const porGrupo = new Map<string, Set<string | null>>();
+    for (const l of ls) if (l.grupo) porGrupo.set(l.grupo, (porGrupo.get(l.grupo) ?? new Set<string | null>()).add(l.temporada));
+    temporadas.set(id, porGrupo);
   }
 
   let cambio = false;
@@ -58,7 +68,16 @@ async function crearFingersModificadosInterna(
     const lista = s.menu_id ? base.get(s.menu_id) : undefined;
     const platos = platosOds[s.id] ?? [];
     if (!s.menu_id || !lista || !s.pax || platos.length < 5) continue; // sin platos leídos no se puede comparar
-    const { nuevos, faltan } = compararConBase(platos, lista);
+    const comp = compararConBase(platos, lista);
+    const nuevos = comp.nuevos;
+    // «faltan» solo cuenta si el plato tiene líneas en la ficha y no es de la otra temporada (alternativas como Pulpo/Dip no cuentan)
+    const hoy = temporadaDe(s.fecha);
+    const faltanFicha = comp.faltan.filter((f) => !!f.grupo); // todo lo que la orden no trae y tiene líneas: se marca «no va» en la copia
+    const faltan = comp.faltan.filter((f) => {
+      if (!f.grupo || f.opcional) return false; // un plato opcional (pulpo o dip) que no viene no es una modificación
+      const ts = temporadas.get(s.menu_id!)?.get(f.grupo);
+      return !(ts && ts.size > 0 && [...ts].every((x) => !!x && x !== hoy));
+    });
     if (!nuevos.length && !faltan.length) continue;
 
     const normal = ok<{ id: string; nombre: string }>(await supabase.from("menus").select("id,nombre").eq("id", s.menu_id).single());
@@ -71,7 +90,7 @@ async function crearFingersModificadosInterna(
       const nombre = n === 1 ? nombreBase : `${nombreBase} (${n})`;
       const hay = ok<{ id: string; descripcion: string | null }[] | null>(await supabase.from("menus").select("id,descripcion").eq("area", "eventos").eq("nombre", nombre)) ?? [];
       if (!hay.length) {
-        menuId = await crearFicha(s.menu_id, nombre, descripcion, faltan, nuevos);
+        menuId = await crearFicha(s.menu_id, nombre, descripcion, faltanFicha, nuevos);
       } else if (hay[0].descripcion === descripcion) {
         menuId = hay[0].id; // ya se había creado igual (otro servicio con la misma modificación)
       }
@@ -118,6 +137,8 @@ async function crearFicha(
   await supabase.storage.from("plantillas").copy(`eventos/${menuNormalId}.xlsx`, `eventos/${nuevo.id}.xlsx`);
   return nuevo.id;
 }
+
+
 
 
 
