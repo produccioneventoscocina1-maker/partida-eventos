@@ -1,4 +1,4 @@
-﻿// Lector de órdenes de servicio (ODS) del hotel.
+// Lector de órdenes de servicio (ODS) del hotel.
 // Recibe las líneas de texto del PDF (ya reconstruidas) y devuelve los datos
 // ordenados. No guarda nada: eso lo hace otra parte de la aplicación.
 //
