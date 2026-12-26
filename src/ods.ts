@@ -9,7 +9,7 @@
  * Versión del lector. SUBIRLA cada vez que cambie la forma de leer las órdenes: al entrar un administrador,
  * la app relee los PDF ya guardados con una versión menor y actualiza sus servicios (releerOds.ts).
  */
-export const VERSION_LECTURA = 3;
+export const VERSION_LECTURA = 4;
 
 export interface Plato {
   seccion: string;
@@ -456,12 +456,15 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
   const intolUnicas = intolGenerales.filter((t, n) => intolGenerales.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === n);
   if (intolUnicas.length) res.intolerancias = limpiarSensible(intolUnicas.join("; "));
 
+  // Las copas (barra libre, «COPAS MARCAS STANDAR»…) son bebida, no cocina: no se leen.
+  res.servicios = res.servicios.filter((s) => !(s.bloques.length > 0 && s.bloques.every((b) => RE_SOLO_BEBIDA.test(b.menuTexto.trim()))));
+  for (const s of res.servicios) s.bloques = s.bloques.filter((b) => !RE_SOLO_BEBIDA.test(b.menuTexto.trim()));
   // Solo interesa la comida: montajes, salas, guardarropa, lactancia, staff, azafatas, etc. son de otro departamento (los maîtres).
   const antes = res.servicios.length;
   res.servicios = res.servicios.filter(esServicioDeComida);
   const quitados = antes - res.servicios.length;
   if (quitados > 0)
-    res.avisos.push(`Se han ignorado ${quitados} servicio${quitados === 1 ? "" : "s"} que no son de comida (montaje, salas, guardarropa, staff…).`);
+    res.avisos.push(`Se han ignorado ${quitados} servicio${quitados === 1 ? "" : "s"} que no son de comida (montaje, salas, guardarropa, staff, copas…).`);
 
   if (!res.nombreReserva) res.avisos.push("No se ha encontrado el nombre de la reserva.");
   if (!res.servicios.length) res.avisos.push("No se ha encontrado ningún servicio en la agenda.");
@@ -471,12 +474,15 @@ export function parsearOds(lineasCrudas: string[]): OdsParseada {
 // Palabras de un servicio de comida o bebida.
 const RE_COMIDA =
   /coffee|caf[eé]\b|cocktail|c[oó]ctel|coctel|cocktel|finger|buffet|desayuno|almuerzo|lunch|\bcena|dinner|comida|men[uú]|vino|brunch|merienda|\bcopas?\b|catering|welcome|ap[eé]ritivo|refresco|pausa|\bbreak\b|barra libre|\bgala\b|picoteo|[aá]gape|snack|bocadillo|tapas|brindis|bebida|bienvenida|paella|degustaci|banquete|working|pensi[oó]n|tentempi[eé]|champ[aá]n|champagne|\bcava\b|sangr[ií]a|helado|postre/i;
+// Copas y barra libre: solo bebida, de otro departamento (no se leen ni se avisa de ellas).
+const RE_SOLO_BEBIDA = /^(copas?\b|barra libre|open bar)/i;
 // Servicios de montaje y de espacios, que no son de cocina aunque la sala lleve un buffet cerca.
 const RE_NO_COMIDA = /^(montaje|guardarropa|staff|azafat|lactancia|sala\b|camerino|hospitality|secretar[ií]a|bloqueo|auditorio|reuni[oó]n|reunion|plenaria|inauguraci)/i;
 
 /** Un servicio es de comida si trae menú en la sección «Food» o su nombre habla de comida o bebida. */
 export function esServicioDeComida(s: ServicioAgenda): boolean {
-  if (s.bloques.length) return true;
+  if (s.bloques.length) return !s.bloques.every((b) => RE_SOLO_BEBIDA.test(b.menuTexto.trim()));
+  if (RE_SOLO_BEBIDA.test(s.funcion.trim())) return false; // «COPAS DESPEDIDA»: solo bebida
   const f = `${s.funcion} ${s.montaje}`;
   if (RE_COMIDA.test(f)) return !(RE_NO_COMIDA.test(s.funcion.trim()) && !/buffet|coffee|cocktail|c[oó]ctel|cena|almuerzo|desayuno|finger|catering|lunch|vino/i.test(s.funcion));
   return false;
@@ -641,6 +647,9 @@ function asignarBloque(res: OdsParseada, fecha: string, b: BloqueMenu) {
   }
   s.bloques.push(b);
 }
+
+
+
 
 
 
