@@ -6,6 +6,7 @@ import { supabase } from "./supabase";
 import { cantidadIngrediente, numero, unidadTexto, type Ingrediente, type Receta, type Tarea } from "./coffeeReglas";
 import Alergenos from "./Alergenos";
 import Coccion from "./Coccion";
+import FotoReceta from "./FotoReceta";
 import Gramajes from "./Gramajes";
 import { Cabecera, Icono } from "./ui";
 
@@ -229,6 +230,8 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
       <div className="space-y-6 p-4 sm:p-6">
         {receta.aviso && <p className="aviso aviso-alerta"><b>Por confirmar.</b> {receta.aviso}</p>}
+
+        <FotoReceta recetaId={receta.id} nombre={receta.nombre} esAdmin={esAdmin} />
 
         <Alergenos
           recetaId={receta.id} nombre={receta.nombre} alergenos={receta.alergenos ?? null} esAdmin={esAdmin}
