@@ -65,9 +65,91 @@ function fechaCorta(iso: string) {
   return `${d}/${m}`;
 }
 
+/** Plato que no tiene fila en la plantilla (plato nuevo de una ficha modificada): se añade como una fila más de su grupo. */
+export interface LineaNueva {
+  grupo: string | null;
+  componente: string;
+  unidad: string;
+  cantidad: number;
+  porcentaje: number;
+  divisor: number;
+  /** cantidad final / calculada para cada servicio (en el mismo orden que las columnas) */
+  finales: number[];
+  calculadas: number[];
+}
+
+const filaVacia = (xml: string, n: number) => {
+  const m = xml.match(new RegExp(`<row r="${n}"[^>]*?(?:/>|>([\\s\\S]*?)</row>)`));
+  return !m || !/<v>|<is>/.test(m[1] ?? "");
+};
+const finDeFila = (xml: string, n: number) => {
+  const ini = xml.indexOf(`<row r="${n}"`);
+  if (ini < 0) return -1;
+  const cierre = xml.indexOf(">", ini);
+  return xml[cierre - 1] === "/" ? cierre + 1 : xml.indexOf("</row>", ini) + "</row>".length;
+};
+
+/**
+ * Añade las filas de los platos nuevos justo debajo del último plato de su grupo (copiando su formato y sus fórmulas).
+ * Solo si debajo hay sitio libre; si el grupo no es el último de la hoja, el plato va al final de la tabla con el nombre de su grupo.
+ */
+function agregarFilas(xml: string, base: LineaMenu[], nuevas: LineaNueva[], columnas: ColumnaServicio[]): string {
+  if (!nuevas.length || !base.length) return xml;
+  const ultimaTabla = Math.max(...base.map((l) => l.fila));
+  const desplazadas = new Map<number, number>(); // última fila de cada ancla → filas añadidas debajo
+  for (const nv of nuevas) {
+    const delGrupo = base.filter((l) => l.grupo && l.grupo === nv.grupo).map((l) => l.fila);
+    const finGrupo = delGrupo.length ? Math.max(...delGrupo) : ultimaTabla;
+    const ancla = ultimaTabla; // siempre debajo del final de la tabla, sin mover ninguna fila existente
+    const etiqueta = finGrupo === ultimaTabla && delGrupo.length ? null : nv.grupo; // si el grupo es el último, ya tiene su nombre
+    const ya = desplazadas.get(ancla) ?? 0;
+    const n = ancla + 1 + ya;
+    if (!filaVacia(xml, n)) continue; // no hay sitio libre debajo: se queda solo en pantalla
+    const original = new RegExp(`<row r="${ancla}"[^>]*?(?:/>|>[\\s\\S]*?</row>)`).exec(xml)?.[0];
+    if (!original) continue;
+
+    // quita la fila vacía que hubiera en ese sitio y mete la copia justo debajo de la ancla (o de la anterior añadida)
+    xml = xml.replace(new RegExp(`<row r="${n}"[^>]*?(?:/>|>[\\s\\S]*?</row>)`), "");
+    const copia = original
+      .replace(new RegExp(`\\b([A-Z]{1,2})${ancla}\\b`, "g"), `$1${n}`)
+      .replace(`<row r="${ancla}"`, `<row r="${n}"`)
+      .replace(/ thickBot="1"/, "");
+    const pos = finDeFila(xml, n - 1);
+    if (pos < 0) continue;
+    xml = xml.slice(0, pos) + copia + xml.slice(pos);
+
+    // contenido de la fila
+    const col = nv.unidad === "g" ? "C" : "D";
+    const sinValor = (ref: string) => { xml = celda(xml, ref, (a) => `<c r="${ref}"${sinTipo(a)}/>`); };
+    sinValor(`A${n}`); sinValor(`C${n}`); sinValor(`D${n}`);
+    if (etiqueta) xml = ponerTexto(xml, `A${n}`, etiqueta);
+    xml = ponerTexto(xml, `B${n}`, nv.componente);
+    xml = ponerNumero(xml, `${col}${n}`, nv.cantidad);
+    let total = 0;
+    COL_PAX.forEach((cp, k) => {
+      const ct = COL_TOTAL[k];
+      if (columnas[k]) {
+        xml = ponerNumero(xml, `${cp}${n}`, columnas[k].pax);
+        const fin = nv.finales[k] ?? 0;
+        total += fin;
+        const formula = `(${cp}${n}*${col}${n}${nv.porcentaje !== 1 ? `*${num(nv.porcentaje)}` : ""})${nv.divisor !== 1 ? `/${num(nv.divisor)}` : ""}`;
+        xml = celda(xml, `${ct}${n}`, (a) => `<c r="${ct}${n}"${sinTipo(a)}><f>${formula}</f><v>${num(fin)}</v></c>`);
+      }
+    });
+    xml = celda(xml, `M${n}`, (a) => `<c r="M${n}"${sinTipo(a)}><f>F${n}+H${n}+J${n}+L${n}</f><v>${num(total)}</v></c>`);
+
+    // si el grupo tenía una celda combinada hasta la ancla, se alarga una fila
+    xml = xml.replace(new RegExp(`<mergeCell ref="A(\\d+):A${ancla}"/>`), (_m, a: string) => (etiqueta ? _m : `<mergeCell ref="A${a}:A${n}"/>`));
+    const dim = xml.match(/<dimension ref="([A-Z]+\d+):([A-Z]+)(\d+)"\/>/);
+    if (dim && Number(dim[3]) < n) xml = xml.replace(dim[0], `<dimension ref="${dim[1]}:${dim[2]}${n}"/>`);
+    desplazadas.set(ancla, ya + 1);
+  }
+  return xml;
+}
+
 export async function rellenarPlantilla(
   plantilla: ArrayBuffer | Uint8Array,
-  opciones: { semanaTexto: string; columnas: ColumnaServicio[]; lineas: LineaMenu[]; filasOcultas?: number[] },
+  opciones: { semanaTexto: string; columnas: ColumnaServicio[]; lineas: LineaMenu[]; filasOcultas?: number[]; nuevas?: LineaNueva[] },
 ): Promise<Uint8Array> {
   if (opciones.columnas.length > 4) throw new Error("Una plantilla admite como máximo 4 servicios.");
   const zip = await JSZip.loadAsync(plantilla);
@@ -99,6 +181,8 @@ export async function rellenarPlantilla(
     xml = xml.replace(new RegExp(`<row r="${n}"([^>]*?)(/?)>`), (m, attrs: string, cierre: string) =>
       /\bhidden=/.test(attrs) ? m : `<row r="${n}"${attrs} hidden="1"${cierre}>`);
   }
+
+  xml = agregarFilas(xml, opciones.lineas, opciones.nuevas ?? [], opciones.columnas);
 
   zip.file(ruta, xml);
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });

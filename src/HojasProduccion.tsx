@@ -6,7 +6,7 @@ import { Cabecera, Icono } from "./ui";
 import { gruposFueraDeTemporada, temporadaDe } from "./servicios";
 import { compararConBase, type PlatoBase } from "./comparaMenu";
 import { crearFingersModificados, NOTA_PLATO_NUEVO } from "./fingerModificado";
-import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu } from "./hojas";
+import { calcular, claveNombre, lunesDe, rellenarPlantilla, semanaTexto, sumarDias, type ColumnaServicio, type LineaMenu, type LineaNueva } from "./hojas";
 import { unirLibros, type HojaParaUnir } from "./unirLibros";
 
 type Menu = { id: string; nombre: string; area: string };
@@ -44,7 +44,21 @@ async function todo<T>(mk: (d: number, h: number) => PromiseLike<{ data: T[] | n
 
 const hh = (t: string | null) => (t ? t.slice(0, 5) : "");
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
-const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim();
+/**
+ * Líneas de una ficha en el orden de su plantilla. Las que no tienen fila de plantilla (platos nuevos de una ficha
+ * modificada) se colocan justo después de la última línea de su mismo grupo, o al final si el grupo es nuevo.
+ */
+function enOrdenDePlantilla<T extends { fila_plantilla: number | null; orden: number; grupo: string | null }>(ls: T[]): T[] {
+  const base = ls.filter((l) => l.fila_plantilla != null).sort((a, c) => a.fila_plantilla! - c.fila_plantilla!);
+  for (const n of ls.filter((l) => l.fila_plantilla == null).sort((a, c) => a.orden - c.orden)) {
+    let ultimo = -1;
+    base.forEach((l, i) => { if (n.grupo && l.grupo === n.grupo) ultimo = i; });
+    base.splice(ultimo < 0 ? base.length : ultimo + 1, 0, n);
+  }
+  return base;
+}
+
+const nombreArchivo =(s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim();
 
 function descargar(nombre: string, datos: Uint8Array) {
   const blob = new Blob([datos.slice().buffer as ArrayBuffer], {
@@ -234,7 +248,7 @@ export default function HojasProduccion() {
       if (h.error) throw h.error;
       const filas: Record<string, unknown>[] = [];
       for (const b of bloques) {
-        const ls = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+        const ls = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id));
         for (const s of b.servs) {
           for (const l of ls) {
             if (fuera.has(`${s.id}|${l.id}`)) continue; // plato de la otra temporada: se omite
@@ -321,7 +335,16 @@ export default function HojasProduccion() {
     });
     // Fila oculta si ningún servicio de la hoja produce ese plato (es de la otra temporada).
     const filasOcultas = ls.filter((l) => b.servs.length > 0 && b.servs.every((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.fila_plantilla!);
-    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm, filasOcultas });
+    // Platos nuevos de una ficha modificada (sin fila en la plantilla): se añaden como fila nueva en su grupo, p. ej. Postres.
+    const nuevas: LineaNueva[] = lineas
+      .filter((l) => l.menu_id === b.menu.id && !l.fila_plantilla && !l.no_va && !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)))
+      .sort((a, c) => a.orden - c.orden)
+      .map((l) => ({
+        grupo: l.grupo, componente: l.componente, unidad: l.unidad, cantidad: l.cantidad_por_pax, porcentaje: l.porcentaje, divisor: l.divisor,
+        finales: b.servs.map((s) => hlMap.get(`${s.id}|${l.id}`)?.cantidad_final ?? calc(s, l)),
+        calculadas: b.servs.map((s) => hlMap.get(`${s.id}|${l.id}`)?.cantidad_calculada ?? calc(s, l)),
+      }));
+    const datos = await rellenarPlantilla(await p.data.arrayBuffer(), { semanaTexto: semanaTexto(lunes), columnas, lineas: lm, filasOcultas, nuevas });
     const parte = b.partes > 1 ? ` parte ${b.parte}` : "";
     return { nombre: nombreArchivo(`${b.menu.nombre} - semana ${lunes}${parte}`) + ".xlsx", datos };
   }
@@ -509,7 +532,7 @@ export default function HojasProduccion() {
           )}
 
           {bloques.map((b) => {
-            const todas = lineas.filter((l) => l.menu_id === b.menu.id).sort((a, c) => (a.fila_plantilla ?? 0) - (c.fila_plantilla ?? 0));
+            const todas = enOrdenDePlantilla(lineas.filter((l) => l.menu_id === b.menu.id));
             // Se omiten los platos de la otra temporada (si ningún servicio de la hoja los produce, ni se enseñan).
             const ls = todas.filter((l) => !b.servs.every((s) => fuera.has(`${s.id}|${l.id}`)));
             const omitidosGrupos = [...new Set(todas.filter((l) => b.servs.some((s) => fuera.has(`${s.id}|${l.id}`))).map((l) => l.grupo))].filter(Boolean);

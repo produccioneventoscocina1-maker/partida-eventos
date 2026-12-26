@@ -33,20 +33,34 @@ const PORCENTAJE_GRUPO: Record<string, number> = {
 const PARECE_BOCADILLO = /bocadillo|focaccia|chapat|baguette|wrap|flauta|sandwich|pretzel/;
 
 export function lineasDeCoffeeModificado(
-  platos: string[], recetas: Pick<Receta, "id" | "nombre">[],
+  platos: string[], recetas: Pick<Receta, "id" | "nombre">[], pax?: number | null,
 ): { lineas: LineaFicha[]; sinReceta: string[] } {
   const receta = (nombre: string) => recetas.find((r) => sinTildes(r.nombre) === sinTildes(nombre))?.id ?? null;
   const lineas: LineaFicha[] = [];
   const revisar: string[] = [];
   let orden = 0;
+  // «50X Chapatita…» para 25 personas: la orden pide 50 en total, o sea 2 por persona (todo lo del plato se multiplica)
+  let factor = 1;
+  let aviso = "";
   const poner = (componente: string, unidad: Unidad, cantidad: number, porcentaje: number, notas: string | null = null, receta_id: string | null = null, fijo?: number) => {
+    cantidad = Math.round(cantidad * factor * 1e4) / 1e4;
+    if (aviso) notas = notas ? `${notas} · ${aviso}` : aviso;
     const igual = lineas.find((l) => l.componente === componente && l.unidad === unidad && l.receta_id === receta_id);
-    if (igual) { igual.cantidad_por_pax += cantidad; return; }
+    if (igual) { igual.cantidad_por_pax = Math.round((igual.cantidad_por_pax + cantidad) * 1e4) / 1e4; return; }
     lineas.push({ orden: fijo ?? ++orden, componente, unidad, cantidad_por_pax: cantidad, porcentaje, notas, receta_id, grupo: grupoDeProducto(componente) });
   };
 
   for (const bruto of platos) {
-    const plato = bruto.trim().replace(/\s+/g, " ");
+    let plato = bruto.trim().replace(/\s+/g, " ");
+    factor = 1; aviso = "";
+    const pedido = plato.match(/^(\d+)\s*[xX]\s+(\S.*)$/);
+    if (pedido) {
+      plato = pedido[2];
+      if (pax && pax > 0) {
+        factor = Number(pedido[1]) / pax;
+        if (factor !== 1) aviso = `la orden pide ${pedido[1]} para ${pax} pax`;
+      }
+    }
     const t = sinTildes(plato);
     if (!plato) continue;
     if (/^cookies?\b/.test(t)) {
@@ -82,6 +96,9 @@ export function lineasDeCoffeeModificado(
       poner("Flautas", "ud", 1, 1, "Mini baguette de tortilla");
       poner("Tortilla ración", "racion", 1, 1);
       poner("Mayo piquillo", "g", 10, 1, "10 g por bocadillo", receta("Mayo-piquillo"));
+    } else if (/dots/.test(t)) {
+      // Los nombres de la carta: «Mini dots de bombón» y «Mini dots classic»
+      poner(/bomb/.test(t) ? "Mini dots de bombón" : /class|clasic/.test(t) ? "Mini dots classic" : plato, "ud", 1, 1);
     } else if (/torrija/.test(t)) {
       poner("Mini torrijas", "ud", 1, 0.65);
       if (/mascarpone/.test(t)) poner("Mousse de mascarpone", "g", 10, 0.65, "10 g por torrija");
