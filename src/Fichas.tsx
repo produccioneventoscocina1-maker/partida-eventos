@@ -191,13 +191,15 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
     setMedida(m);
   }
 
-  // Calculadora del aliño de garbanzo: se escriben los kilos de garbanzo y se ajusta toda la receta.
+  // Calculadora del aliño de garbanzo: se escriben los gramos de garbanzo y se ajusta toda la receta.
   const esGarbanzo = receta.nombre === "Aliño de garbanzo";
-  const [kilos, setKilos] = useState<string | null>(null);
+  const [garbanzo, setGarbanzo] = useState<string | null>(null);
   function calcularGarbanzo(t: string) {
-    setKilos(t);
+    setGarbanzo(t);
     setMedida("g");
-    setTexto(conComa(Math.max(0, Number(t.replace(",", ".")) || 0) * ALINO_POR_KG));
+    // «2.500» y «2500» son lo mismo.
+    const g = Number(t.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0;
+    setTexto(conComa((Math.max(0, g) / 1000) * ALINO_POR_KG));
   }
 
   const base = ingredientes.filter((i) => i.seccion === "base");
@@ -262,7 +264,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                 <label className="etiqueta">
                   {porRacion ? "Raciones a producir" : `Cantidad a producir (${medida})`}
                   <input
-                    type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => { setKilos(null); setTexto(e.target.value); }}
+                    type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => { setGarbanzo(null); setTexto(e.target.value); }}
                     onFocus={(e) => e.target.select()}
                     className="campo !w-32 text-right font-bold tabular-nums"
                   />
@@ -278,7 +280,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                   ))}
                 </div>}
                 {texto != null && (
-                  <button onClick={() => { setKilos(null); setTexto(null); }} className="btn print:hidden">Receta base</button>
+                  <button onClick={() => { setGarbanzo(null); setTexto(null); }} className="btn print:hidden">Receta base</button>
                 )}
               </div>
             </div>
@@ -331,7 +333,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
         {esGarbanzo && (
           <CalculadoraGarbanzo
-            kilos={kilos ?? conComa(gramos / ALINO_POR_KG)} gramosAlino={numero(gramos)}
+            garbanzo={garbanzo ?? conComa((gramos / ALINO_POR_KG) * 1000)} gramosAlino={numero(gramos)}
             limones={numero(gramos / ALINO_POR_KG)} alCambiar={calcularGarbanzo}
           />
         )}
