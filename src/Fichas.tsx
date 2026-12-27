@@ -6,6 +6,7 @@ import { supabase } from "./supabase";
 import { cantidadIngrediente, numero, unidadTexto, type Ingrediente, type Receta, type Tarea } from "./coffeeReglas";
 import Alergenos from "./Alergenos";
 import Coccion from "./Coccion";
+import Escuchar from "./Escuchar";
 import FotoReceta from "./FotoReceta";
 import Gramajes from "./Gramajes";
 import { Cabecera, Icono } from "./ui";
@@ -291,7 +292,10 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
         {pasos.length > 0 && (
           <section>
-            <h3 className="mb-3 border-b-2 border-bosque-800 pb-2 text-lg font-bold">Preparación</h3>
+            <div className="mb-3 flex items-center justify-between gap-3 border-b-2 border-bosque-800 pb-2">
+              <h3 className="text-lg font-bold">Preparación</h3>
+              <Escuchar pasos={pasos} />
+            </div>
             <ol className="space-y-2">
               {pasos.map((p, n) => (
                 <li key={p} className="flex gap-3 text-sm leading-relaxed">
