@@ -338,15 +338,6 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
             <p className="flex flex-wrap gap-2">{enMenus.map((m) => <span key={m.id} className="chip chip-ok !whitespace-normal">{m.nombre}</span>)}</p>
           </section>
         )}
-
-        {receta.fuente && (
-          <p className="break-words text-xs text-stone-500">
-            Fuente:{" "}
-            {receta.fuente.startsWith("https://") ? (
-              <a href={receta.fuente} target="_blank" rel="noreferrer" className="underline">{receta.fuente}</a>
-            ) : receta.fuente}
-          </p>
-        )}
       </div>
     </article>
   );
