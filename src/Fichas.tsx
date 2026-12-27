@@ -338,6 +338,8 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
             <p className="flex flex-wrap gap-2">{enMenus.map((m) => <span key={m.id} className="chip chip-ok !whitespace-normal">{m.nombre}</span>)}</p>
           </section>
         )}
+
+        <p className="text-xs text-stone-500">Fuente: Cocina Eventos</p>
       </div>
     </article>
   );
