@@ -163,6 +163,10 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
   );
 }
 
+// Receta base: 160 g de aliño por cada kilo de garbanzo escurrido.
+const ALINO_POR_KG = 160;
+const conComa = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
+
 function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   receta: RecetaFicha; datos: Datos; esAdmin: boolean; alCambiar: AlCambiar; alVolver: () => void;
 }) {
@@ -184,6 +188,15 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   function cambiarMedida(m: "g" | "kg") {
     if (texto != null) setTexto(String(Math.round((gramos / (m === "kg" ? 1000 : 1)) * 1000) / 1000).replace(".", ","));
     setMedida(m);
+  }
+
+  // Calculadora del aliño de garbanzo: se escriben los kilos de garbanzo y se ajusta toda la receta.
+  const esGarbanzo = receta.nombre === "Aliño de garbanzo";
+  const [kilos, setKilos] = useState<string | null>(null);
+  function calcularGarbanzo(t: string) {
+    setKilos(t);
+    setMedida("g");
+    setTexto(conComa(Math.max(0, Number(t.replace(",", ".")) || 0) * ALINO_POR_KG));
   }
 
   const base = ingredientes.filter((i) => i.seccion === "base");
@@ -240,6 +253,23 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
           alGuardar={(a) => alCambiar(receta.id, a)}
         />
 
+        {esGarbanzo && (
+          <section className="rounded-2xl border border-bosque-200 bg-bosque-50 p-4 text-bosque-900">
+            <h3 className="mb-3 text-lg font-bold">Calculadora de aliño</h3>
+            <label className="etiqueta">
+              Garbanzo escurrido a producir (kg)
+              <input
+                type="text" inputMode="decimal" value={kilos ?? conComa(gramos / ALINO_POR_KG)}
+                onChange={(e) => calcularGarbanzo(e.target.value)} onFocus={(e) => e.target.select()}
+                className="campo !w-32 text-right font-bold tabular-nums"
+              />
+            </label>
+            <p className="mt-3 text-sm">Aliño necesario</p>
+            <p className="text-3xl font-bold tabular-nums">{numero(gramos)} g</p>
+            <p className="mt-1 text-sm">160 g de aliño por cada kilo de garbanzo. Los ingredientes de abajo se ajustan solos.</p>
+          </section>
+        )}
+
         {base.length > 0 && (
           <section>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3 border-b-2 border-bosque-800 pb-2">
@@ -248,7 +278,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                 <label className="etiqueta">
                   {porRacion ? "Raciones a producir" : `Cantidad a producir (${medida})`}
                   <input
-                    type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => setTexto(e.target.value)}
+                    type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => { setKilos(null); setTexto(e.target.value); }}
                     onFocus={(e) => e.target.select()}
                     className="campo !w-32 text-right font-bold tabular-nums"
                   />
@@ -264,7 +294,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                   ))}
                 </div>}
                 {texto != null && (
-                  <button onClick={() => setTexto(null)} className="btn print:hidden">Receta base</button>
+                  <button onClick={() => { setKilos(null); setTexto(null); }} className="btn print:hidden">Receta base</button>
                 )}
               </div>
             </div>
