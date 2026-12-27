@@ -5,6 +5,7 @@ import { useAuth } from "./auth";
 import { supabase } from "./supabase";
 import { cantidadIngrediente, numero, unidadTexto, type Ingrediente, type Receta, type Tarea } from "./coffeeReglas";
 import Alergenos from "./Alergenos";
+import Bloques, { apartados } from "./Bloques";
 import Coccion from "./Coccion";
 import Escuchar from "./Escuchar";
 import FotoReceta from "./FotoReceta";
@@ -160,17 +161,6 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
       )}
     </div>
   );
-}
-
-interface Apartado { titulo: string; lineas: string[] }
-function apartados(lineas: string[]): Apartado[] {
-  const lista: Apartado[] = [];
-  for (const l of lineas) {
-    if (l.startsWith("## ")) lista.push({ titulo: l.slice(3), lineas: [] });
-    else if (lista.length) lista[lista.length - 1].lineas.push(l);
-    else lista.push({ titulo: "", lineas: [l] });
-  }
-  return lista;
 }
 
 function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
@@ -331,12 +321,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
           </p>
         )}
 
-        {conApartados && apartados(notas).map((ap, k) => (
-          <section key={k}>
-            {ap.titulo && <h3 className="mb-2 border-b-2 border-bosque-800 pb-2 text-lg font-bold">{ap.titulo}</h3>}
-            <ul className="space-y-2 text-sm leading-relaxed">{ap.lineas.map((l, n) => <li key={n}>{l}</li>)}</ul>
-          </section>
-        ))}
+        {conApartados && <Bloques notas={notas} />}
 
         {(conservacion.length > 0 || observaciones.length > 0) && (
           <div className="grid gap-3 md:grid-cols-2">

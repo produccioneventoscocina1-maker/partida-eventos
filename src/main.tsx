@@ -4,6 +4,7 @@ import { HashRouter } from "react-router-dom";
 import "./recuperacion"; // debe ir primero: lee el enlace del correo antes de que arranque el enrutador
 import "./index.css";
 import App from "./App";
+import AvisoVersion from "./AvisoVersion";
 import { AuthProvider } from "./auth";
 import { ConfirmarHost } from "./confirmar";
 
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")!).render(
       <AuthProvider>
         <App />
         <ConfirmarHost />
+        <AvisoVersion />
       </AuthProvider>
     </HashRouter>
   </StrictMode>,
