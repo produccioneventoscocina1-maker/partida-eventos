@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import CampoClave from "./CampoClave";
 import { supabase } from "./supabase";
 import { Icono, Marca } from "./ui";
 
@@ -111,7 +112,7 @@ export default function Login() {
 
             <label className="etiqueta">
               Contraseña
-              <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="campo" />
+              <CampoClave autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
             </label>
 
             <button type="submit" disabled={enviando} className="btn btn-primario w-full">

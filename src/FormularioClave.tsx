@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import CampoClave from "./CampoClave";
 import { supabase } from "./supabase";
 
 export const MIN_CLAVE = 8;
@@ -57,17 +58,17 @@ export default function FormularioClave({ pedirActual, email, alTerminar, textoB
       {pedirActual && (
         <label className="etiqueta">
           Clave actual
-          <input type="password" autoComplete="current-password" required value={actual} onChange={(e) => setActual(e.target.value)} className="campo" />
+          <CampoClave autoComplete="current-password" required value={actual} onChange={(e) => setActual(e.target.value)} />
         </label>
       )}
       <label className="etiqueta">
         Clave nueva
-        <input type="password" autoComplete="new-password" required minLength={MIN_CLAVE} value={nueva} onChange={(e) => setNueva(e.target.value)} className="campo" />
+        <CampoClave autoComplete="new-password" required minLength={MIN_CLAVE} value={nueva} onChange={(e) => setNueva(e.target.value)} />
         <span className="mt-1 block text-xs font-normal text-stone-500">Mínimo {MIN_CLAVE} caracteres.</span>
       </label>
       <label className="etiqueta">
         Repite la clave nueva
-        <input type="password" autoComplete="new-password" required value={repetida} onChange={(e) => setRepetida(e.target.value)} className="campo" />
+        <CampoClave autoComplete="new-password" required value={repetida} onChange={(e) => setRepetida(e.target.value)} />
       </label>
       <button type="submit" disabled={enviando} className="btn btn-primario w-full sm:w-auto">
         {enviando ? "Guardando…" : textoBoton}
