@@ -6,6 +6,7 @@ import { supabase } from "./supabase";
 import { cantidadIngrediente, numero, unidadTexto, type Ingrediente, type Receta, type Tarea } from "./coffeeReglas";
 import Alergenos from "./Alergenos";
 import Bloques, { apartados } from "./Bloques";
+import CalculadoraGarbanzo from "./CalculadoraGarbanzo";
 import Coccion from "./Coccion";
 import Escuchar from "./Escuchar";
 import FotoReceta from "./FotoReceta";
@@ -329,21 +330,10 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
         )}
 
         {esGarbanzo && (
-          <section className="rounded-2xl border border-bosque-200 bg-bosque-50 p-4 text-bosque-900">
-            <h3 className="mb-3 text-lg font-bold">Calculadora de aliño</h3>
-            <label className="etiqueta">
-              Garbanzo escurrido a producir (kg)
-              <input
-                type="text" inputMode="decimal" value={kilos ?? conComa(gramos / ALINO_POR_KG)}
-                onChange={(e) => calcularGarbanzo(e.target.value)} onFocus={(e) => e.target.select()}
-                className="campo !w-32 text-right font-bold tabular-nums"
-              />
-            </label>
-            <p className="mt-3 text-sm">Aliño necesario</p>
-            <p className="text-3xl font-bold tabular-nums">{numero(gramos)} g</p>
-            <p className="mt-3 text-sm">Limones para la ralladura</p>
-            <p className="text-3xl font-bold tabular-nums">{numero(gramos / ALINO_POR_KG)}</p>
-          </section>
+          <CalculadoraGarbanzo
+            kilos={kilos ?? conComa(gramos / ALINO_POR_KG)} gramosAlino={numero(gramos)}
+            limones={numero(gramos / ALINO_POR_KG)} alCambiar={calcularGarbanzo}
+          />
         )}
 
         {conApartados && <Bloques notas={notas} />}
