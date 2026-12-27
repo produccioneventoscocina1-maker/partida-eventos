@@ -180,16 +180,19 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   // Sin peso por ración y con todo calculado por unidad: se escala por raciones, no por gramos.
   const porRacion = !porcion && ingredientes.some((i) => i.seccion === "base" && i.por === "unidad" && i.cantidad != null);
   const gramosBase = porRacion ? 1 : rendimiento ?? (porcion ? porcion * 10 : 1000);
-  const [medida, setMedida] = useState<"g" | "kg">("g");
-  const factor = medida === "kg" ? 1000 : 1;
-  const enMedida = (g: number) => String(Math.round((g / factor) * 1000) / 1000).replace(".", ",");
+  // «rac» solo si la ficha tiene peso por ración: se escriben raciones y se calcula el peso (raciones × ración).
+  const conRacion = !porRacion && !!porcion && porcion > 0;
+  const [medida, setMedida] = useState<"g" | "kg" | "rac">("g");
+  const factorDe = (m: "g" | "kg" | "rac") => (m === "kg" ? 1000 : m === "rac" ? porcion ?? 1 : 1);
+  const factor = factorDe(medida);
+  const enMedida = (g: number) => String(Math.round((g / factor) * (medida === "rac" ? 100 : 1000)) / (medida === "rac" ? 100 : 1000)).replace(".", ",");
   // null = receta base, con sus cantidades exactas.
   const [texto, setTexto] = useState<string | null>(null);
   // En gramos, el punto es de millares ("1.500"); en kilos, es el decimal.
   const escrito = (texto ?? "").replace(medida === "g" ? /\.(?=\d{3}(\D|$))/g : /$^/, "").replace(",", ".");
   const gramos = texto == null ? gramosBase : Math.max(0, Number(escrito) || 0) * factor;
-  function cambiarMedida(m: "g" | "kg") {
-    if (texto != null) setTexto(String(Math.round((gramos / (m === "kg" ? 1000 : 1)) * 1000) / 1000).replace(".", ","));
+  function cambiarMedida(m: "g" | "kg" | "rac") {
+    if (texto != null) setTexto(String(Math.round((gramos / factorDe(m)) * 1000) / 1000).replace(".", ","));
     setMedida(m);
   }
 
@@ -213,6 +216,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
 
   const datosClave = [
     rendimiento ? ["Rendimiento", `${numero(rendimiento)} g`] : null,
+    conRacion ? ["Ración", `${numero(porcion!)} g`] : null,
     ["Ingredientes", String(base.length)],
   ].filter(Boolean) as [string, string][];
 
@@ -260,7 +264,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
               <h3 className="text-lg font-bold">Ingredientes</h3>
               <div className="flex flex-wrap items-end gap-2">
                 <label className="etiqueta">
-                  {porRacion ? "Raciones a producir" : `Cantidad a producir (${medida})`}
+                  {porRacion || medida === "rac" ? "Raciones a producir" : `Cantidad a producir (${medida})`}
                   <input
                     type="text" inputMode="decimal" value={texto ?? enMedida(gramosBase)} onChange={(e) => { setTexto(e.target.value); }}
                     onFocus={(e) => e.target.select()}
@@ -268,12 +272,12 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                   />
                 </label>
                 {!porRacion && <div className="flex gap-1 rounded-xl bg-stone-200 p-1 print:hidden" aria-label="Unidad">
-                  {(["g", "kg"] as const).map((m) => (
+                  {([["g", "g"], ["kg", "kg"], ...(conRacion ? [["rac", "ración"]] : [])] as [("g" | "kg" | "rac"), string][]).map(([m, rotulo]) => (
                     <button
                       key={m} type="button" onClick={() => cambiarMedida(m)} aria-pressed={medida === m}
-                      className={`min-h-10 w-12 rounded-lg text-sm font-bold ${medida === m ? "bg-white text-bosque-900 shadow" : "text-stone-600"}`}
+                      className={`min-h-10 rounded-lg px-3 text-sm font-bold ${m === "rac" ? "" : "w-12 px-0"} ${medida === m ? "bg-white text-bosque-900 shadow" : "text-stone-600"}`}
                     >
-                      {m}
+                      {rotulo}
                     </button>
                   ))}
                 </div>}
