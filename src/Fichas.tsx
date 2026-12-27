@@ -162,6 +162,17 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
   );
 }
 
+interface Apartado { titulo: string; lineas: string[] }
+function apartados(lineas: string[]): Apartado[] {
+  const lista: Apartado[] = [];
+  for (const l of lineas) {
+    if (l.startsWith("## ")) lista.push({ titulo: l.slice(3), lineas: [] });
+    else if (lista.length) lista[lista.length - 1].lineas.push(l);
+    else lista.push({ titulo: "", lineas: [l] });
+  }
+  return lista;
+}
+
 function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   receta: RecetaFicha; datos: Datos; esAdmin: boolean; alCambiar: AlCambiar; alVolver: () => void;
 }) {
@@ -191,8 +202,10 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   const instrucciones = (receta.instrucciones ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
   const pasos = instrucciones.length ? instrucciones : tareas.filter((t) => t.seccion === "base").map((t) => t.texto);
   const notas = (receta.observaciones ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
-  const conservacion = notas.filter((n) => CONSERVACION.test(n));
-  const observaciones = notas.filter((n) => !CONSERVACION.test(n));
+  // Si la receta trae sus apartados («## …»), se enseñan tal cual; si no, se separa lo que habla de conservación.
+  const conApartados = notas.some((n) => n.startsWith("## "));
+  const conservacion = conApartados ? [] : notas.filter((n) => CONSERVACION.test(n));
+  const observaciones = conApartados ? [] : notas.filter((n) => !CONSERVACION.test(n));
   const enMenus = datos.menus.filter((m) => datos.lineas.some((l) => l.menu_id === m.id && l.receta_id === receta.id));
 
   const datosClave = [
@@ -296,14 +309,19 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
               <h3 className="text-lg font-bold">Preparación</h3>
               <Escuchar pasos={pasos} />
             </div>
-            <ol className="space-y-2">
-              {pasos.map((p, n) => (
-                <li key={p} className="flex gap-3 text-sm leading-relaxed">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cobre-100 text-xs font-bold text-cobre-700">{n + 1}</span>
-                  <span className="pt-1">{p}</span>
-                </li>
-              ))}
-            </ol>
+            {apartados(pasos).map((ap, k) => (
+              <div key={k} className="mb-4">
+                {ap.titulo && <h4 className="mb-2 text-base font-bold">{ap.titulo}</h4>}
+                <ol className="space-y-2">
+                  {ap.lineas.map((p, n) => (
+                    <li key={n} className="flex gap-3 text-sm leading-relaxed">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cobre-100 text-xs font-bold text-cobre-700">{n + 1}</span>
+                      <span className="pt-1">{p}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
           </section>
         )}
 
@@ -312,6 +330,13 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
             <b>Decoración:</b> solo la que pida la orden de servicio (se ve en la ficha del evento, en Coffee). Mira su etiqueta: puede añadir más alérgenos.
           </p>
         )}
+
+        {conApartados && apartados(notas).map((ap, k) => (
+          <section key={k}>
+            {ap.titulo && <h3 className="mb-2 border-b-2 border-bosque-800 pb-2 text-lg font-bold">{ap.titulo}</h3>}
+            <ul className="space-y-2 text-sm leading-relaxed">{ap.lineas.map((l, n) => <li key={n}>{l}</li>)}</ul>
+          </section>
+        ))}
 
         {(conservacion.length > 0 || observaciones.length > 0) && (
           <div className="grid gap-3 md:grid-cols-2">

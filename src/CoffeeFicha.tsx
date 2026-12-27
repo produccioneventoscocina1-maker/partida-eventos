@@ -29,7 +29,7 @@ export default function CoffeeFicha({
   const cantidad = cantidadEfectiva(linea);
   const estaHecha = (t: Tarea) => hechas.has(`${servicio.id}:${t.id}`);
   const hechasTotal = tareas.filter(estaHecha).length;
-  const pasos = (receta.instrucciones ?? "").split("\n").filter(Boolean);
+  const pasos = (receta.instrucciones ?? "").split("\n").filter((p) => p && !p.startsWith("## "));
   const turnos = turnosDe(servicio);
   const notas = [linea.notas, turnos.length > 1 && `Se sirve ${turnos.length} veces (${turnos.join(" · ")}): las cantidades son para cada vez`, servicio.notas, servicio.intolerancias && `Intolerancias: ${servicio.intolerancias}`]
     .filter(Boolean) as string[];
@@ -191,7 +191,7 @@ export default function CoffeeFicha({
         {receta.observaciones && (
           <section>
             <h3 className="mb-1 text-lg font-semibold">Observaciones de la receta</h3>
-            <p className="whitespace-pre-line text-stone-700">{receta.observaciones}</p>
+            <p className="whitespace-pre-line text-stone-700">{receta.observaciones.replace(/^## /gm, "")}</p>
           </section>
         )}
         {receta.fuente && (

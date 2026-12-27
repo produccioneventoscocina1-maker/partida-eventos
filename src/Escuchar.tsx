@@ -14,7 +14,7 @@ export default function Escuchar({ pasos }: { pasos: string[] }) {
     if (leyendo) return setLeyendo(false);
     // Un paso por frase: los textos largos de una vez se cortan en algunos móviles.
     pasos.forEach((p, n) => {
-      const u = new SpeechSynthesisUtterance(`Paso ${n + 1}. ${p}`);
+      const u = new SpeechSynthesisUtterance(p.replace(/^## /, ""));
       u.lang = "es-ES";
       u.rate = 0.95;
       if (n === pasos.length - 1) u.onend = () => setLeyendo(false);
