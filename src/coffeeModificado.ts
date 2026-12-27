@@ -53,12 +53,14 @@ export function lineasDeCoffeeModificado(
   for (const bruto of platos) {
     let plato = bruto.trim().replace(/\s+/g, " ");
     factor = 1; aviso = "";
-    const pedido = plato.match(/^(\d+)\s*[xX]\s+(\S.*)$/);
+    // «50X Chapatita…» o «X16 Cookies…»: la cantidad va antes o después de la X
+    const pedido = plato.match(/^(?:(\d+)\s*[xX]|[xX]\s*(\d+))\s+(\S.*)$/);
     if (pedido) {
-      plato = pedido[2];
+      const cuantos = pedido[1] ?? pedido[2];
+      plato = pedido[3];
       if (pax && pax > 0) {
-        factor = Number(pedido[1]) / pax;
-        if (factor !== 1) aviso = `la orden pide ${pedido[1]} para ${pax} pax`;
+        factor = Number(cuantos) / pax;
+        if (factor !== 1) aviso = `la orden pide ${cuantos} para ${pax} pax`;
       }
     }
     const t = sinTildes(plato);
@@ -92,7 +94,7 @@ export function lineasDeCoffeeModificado(
     } else if (/librito|pavo.*brie/.test(t)) {
       poner("Flautas", "ud", 1, 1, "Mini bocadillo");
       poner("Librito de jamón de pavo y queso brie", "ud", 1, 1, null, receta("Relleno librito de pavo y brie"));
-    } else if (/atun/.test(t) && /bocadillo|pretzel|bretzel|ensalada/.test(t)) {
+    } else if (/atun/.test(t) && /bocadillo|bocatin|pretzel|bretzel/.test(t) && !/tosta|pasta/.test(t)) {
       // Mini bocadillo de ensalada de atún (cocina, 26-12): pan mini pretzel y 20 g de ensalada de atún de relleno.
       // La receta de la ensalada de atún la entregará el cocinero: hasta entonces solo se cuentan los 20 g.
       poner("Mini pretzel", "ud", 1, 1, "Pan del mini bocadillo");
