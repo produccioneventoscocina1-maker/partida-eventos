@@ -253,23 +253,6 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
           alGuardar={(a) => alCambiar(receta.id, a)}
         />
 
-        {esGarbanzo && (
-          <section className="rounded-2xl border border-bosque-200 bg-bosque-50 p-4 text-bosque-900">
-            <h3 className="mb-3 text-lg font-bold">Calculadora de aliño</h3>
-            <label className="etiqueta">
-              Garbanzo escurrido a producir (kg)
-              <input
-                type="text" inputMode="decimal" value={kilos ?? conComa(gramos / ALINO_POR_KG)}
-                onChange={(e) => calcularGarbanzo(e.target.value)} onFocus={(e) => e.target.select()}
-                className="campo !w-32 text-right font-bold tabular-nums"
-              />
-            </label>
-            <p className="mt-3 text-sm">Aliño necesario</p>
-            <p className="text-3xl font-bold tabular-nums">{numero(gramos)} g</p>
-            <p className="mt-1 text-sm">160 g de aliño por cada kilo de garbanzo. Los ingredientes de abajo se ajustan solos.</p>
-          </section>
-        )}
-
         {base.length > 0 && (
           <section>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3 border-b-2 border-bosque-800 pb-2">
@@ -343,6 +326,24 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
           <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
             <b>Decoración:</b> solo la que pida la orden de servicio (se ve en la ficha del evento, en Coffee). Mira su etiqueta: puede añadir más alérgenos.
           </p>
+        )}
+
+        {esGarbanzo && (
+          <section className="rounded-2xl border border-bosque-200 bg-bosque-50 p-4 text-bosque-900">
+            <h3 className="mb-3 text-lg font-bold">Calculadora de aliño</h3>
+            <label className="etiqueta">
+              Garbanzo escurrido a producir (kg)
+              <input
+                type="text" inputMode="decimal" value={kilos ?? conComa(gramos / ALINO_POR_KG)}
+                onChange={(e) => calcularGarbanzo(e.target.value)} onFocus={(e) => e.target.select()}
+                className="campo !w-32 text-right font-bold tabular-nums"
+              />
+            </label>
+            <p className="mt-3 text-sm">Aliño necesario</p>
+            <p className="text-3xl font-bold tabular-nums">{numero(gramos)} g</p>
+            <p className="mt-3 text-sm">Limones para la ralladura</p>
+            <p className="text-3xl font-bold tabular-nums">{numero(gramos / ALINO_POR_KG)}</p>
+          </section>
         )}
 
         {conApartados && <Bloques notas={notas} />}
