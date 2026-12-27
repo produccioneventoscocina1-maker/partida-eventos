@@ -116,6 +116,21 @@ type AlCambiar = (id: string, alergenos: string[]) => void;
 function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean; alCambiar: AlCambiar }) {
   const [params, setParams] = useSearchParams();
   const [texto, setTexto] = useState("");
+  // Fotos de las fichas para la lista: una sola petición con todas las rutas; las que no tienen foto se quedan con la letra.
+  const [fotos, setFotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let vivo = true;
+    const ids = datos.recetas.map((r) => r.id);
+    supabase.storage.from("mesas").createSignedUrls(ids.map((id) => `recetas/${id}`), 3600)
+      .then(({ data }) => {
+        if (!vivo || !data) return;
+        const m: Record<string, string> = {};
+        data.forEach((d, k) => { if (d.signedUrl && !d.error) m[ids[k]] = d.signedUrl; });
+        setFotos(m);
+      })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [datos.recetas]);
   const elegida = datos.recetas.find((r) => r.id === params.get("receta")) ?? null;
   const q = plano(texto.trim());
   const lista = datos.recetas.filter((r) => !q || plano([r.nombre, ...datos.ingredientes.filter((i) => i.receta_id === r.id).map((i) => i.nombre)].join(" ")).includes(q));
@@ -142,9 +157,13 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
                   onClick={() => setParams({ receta: r.id })} aria-current={activa}
                   className={`tarjeta flex w-full items-center gap-3 p-3 text-left ${activa ? "lg:!border-bosque-500 lg:!bg-bosque-50" : ""}`}
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-bosque-800 font-serif text-lg font-bold text-crema">
-                    {r.nombre.charAt(0)}
-                  </span>
+                  {fotos[r.id] ? (
+                    <img src={fotos[r.id]} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-bosque-800 font-serif text-lg font-bold text-crema">
+                      {r.nombre.charAt(0)}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold">{r.nombre}</span>
                     <span className="block text-xs text-stone-500">{n} ingredientes</span>
