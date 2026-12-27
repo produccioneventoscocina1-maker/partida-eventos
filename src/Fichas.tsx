@@ -123,7 +123,9 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
   const visible = elegida ?? lista[0] ?? null;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[18rem_1fr] lg:items-start">
+    // Al imprimir la lista se oculta: sin «print:block» la ficha se quedaba en la columna estrecha de la lista.
+    <div className="grid gap-4 lg:grid-cols-[18rem_1fr] lg:items-start print:block">
+      <style>{`@media print { @page { size: A4 portrait; margin: 12mm; } }`}</style>
       <aside className={`space-y-3 print:hidden ${elegida ? "hidden lg:block" : ""}`}>
         <label className="relative block">
           <Icono nombre="buscar" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
@@ -156,7 +158,7 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
       </aside>
 
       {visible && (
-        <div className={elegida ? "" : "hidden lg:block"}>
+        <div className={elegida ? "" : "hidden lg:block print:block"}>
           <Ficha key={visible.id} receta={visible} datos={datos} esAdmin={esAdmin} alCambiar={alCambiar} alVolver={() => setParams({})} />
         </div>
       )}
@@ -284,7 +286,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
               {base.map((i) => {
                 const q = cantidadIngrediente(i, receta, gramos, porRacion ? "racion" : "g");
                 return (
-                  <li key={i.id} className="flex items-baseline justify-between gap-3 py-2.5">
+                  <li key={i.id} className="flex items-baseline justify-between gap-3 py-2.5 print:break-inside-avoid">
                     <span className="text-sm">
                       {i.nombre}
                       {i.nota && <span className="block text-xs text-stone-500">{i.nota}</span>}
@@ -310,7 +312,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                 {ap.titulo && <h4 className="mb-2 text-base font-bold">{ap.titulo}</h4>}
                 <ol className="space-y-2">
                   {ap.lineas.map((p, n) => (
-                    <li key={n} className="flex gap-3 text-sm leading-relaxed">
+                    <li key={n} className="flex gap-3 text-sm leading-relaxed print:break-inside-avoid">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cobre-100 text-xs font-bold text-cobre-700">{n + 1}</span>
                       <span className="pt-1">{p}</span>
                     </li>
