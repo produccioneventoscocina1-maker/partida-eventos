@@ -75,7 +75,7 @@ export default function Fichas() {
     <div className="space-y-5">
       <div className="print:hidden">
         <Cabecera sobre="Biblioteca de cocina" titulo="Fichas técnicas">
-          Ingredientes, rendimientos, preparación y conservación, calculados para las raciones que necesites.
+          Ingredientes, rendimientos, preparación y conservación, calculados para la cantidad que necesites.
         </Cabecera>
       </div>
 
@@ -144,7 +144,7 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold">{r.nombre}</span>
-                    <span className="block text-xs text-stone-500">{n} ingredientes{r.porcion ? ` · ${numero(Number(r.porcion))} g/ración` : ""}</span>
+                    <span className="block text-xs text-stone-500">{n} ingredientes</span>
                   </span>
                   <Icono nombre="derecha" className="h-4 w-4 text-stone-500 lg:hidden" />
                 </button>
@@ -170,7 +170,6 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   const tareas = datos.tareas.filter((t) => t.receta_id === receta.id);
   const porcion = receta.porcion == null ? null : Number(receta.porcion);
   const rendimiento = receta.rendimiento == null ? null : Number(receta.rendimiento);
-  const racionesBase = porcion && rendimiento ? Math.floor(rendimiento / porcion) : null;
   // Sin peso por ración y con todo calculado por unidad: se escala por raciones, no por gramos.
   const porRacion = !porcion && ingredientes.some((i) => i.seccion === "base" && i.por === "unidad" && i.cantidad != null);
   const gramosBase = porRacion ? 1 : rendimiento ?? (porcion ? porcion * 10 : 1000);
@@ -199,9 +198,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
   const enMenus = datos.menus.filter((m) => datos.lineas.some((l) => l.menu_id === m.id && l.receta_id === receta.id));
 
   const datosClave = [
-    porcion ? ["Porción", `${numero(porcion)} g`] : null,
     rendimiento ? ["Rendimiento", `${numero(rendimiento)} g`] : null,
-    racionesBase ? ["Raciones", String(racionesBase)] : null,
     ["Ingredientes", String(base.length)],
   ].filter(Boolean) as [string, string][];
 
@@ -287,9 +284,6 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
                 );
               })}
             </ul>
-            {porcion && (
-              <p className="mt-2 text-xs text-stone-500">Salen {Math.floor(gramos / porcion)} raciones de {numero(porcion)} g.</p>
-            )}
           </section>
         )}
 
