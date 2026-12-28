@@ -47,7 +47,8 @@ export function lineasDeCoffeeModificado(
     if (aviso) notas = notas ? `${notas} · ${aviso}` : aviso;
     const igual = lineas.find((l) => l.componente === componente && l.unidad === unidad && l.receta_id === receta_id);
     if (igual) { igual.cantidad_por_pax = Math.round((igual.cantidad_por_pax + cantidad) * 1e4) / 1e4; return; }
-    lineas.push({ orden: fijo ?? ++orden, componente, unidad, cantidad_por_pax: cantidad, porcentaje, notas, receta_id, grupo: grupoDeProducto(componente) });
+    // el orden va de 10 en 10: el adorno de una línea (p. ej. «Frutos rojos» bajo la chía) usa el número siguiente y no se mezcla con la línea de debajo
+    lineas.push({ orden: (fijo ?? ++orden) * 10, componente, unidad, cantidad_por_pax: cantidad, porcentaje, notas, receta_id, grupo: grupoDeProducto(componente) });
   };
 
   for (const bruto of platos) {
