@@ -13,6 +13,7 @@ export const NOTA_PLATO_NUEVO = "Plato nuevo de la orden: falta el gramaje";
 
 export interface ServicioParaComparar {
   id: string; fecha: string; hora_inicio: string | null; pax: number | null; menu_id: string | null;
+  funcion?: string | null;
   ods: { nombre_reserva: string } | null;
 }
 
@@ -41,10 +42,11 @@ export function crearFingersModificados(
 
 /**
  * Un servicio de Eventos con platos pero sin menú reconocido («FINGER ARTE»…) siempre lleva ficha: se parte del menú normal
- * más parecido y de ahí sale la ficha «… modificado» con los platos de la orden. Devuelve true si asignó alguno.
+ * más parecido y de ahí sale la ficha «… modificado» con los platos de la orden. Si ningún menú se parece (o trae muy pocos
+ * platos), se hace una ficha propia con los platos de la orden (pedido del usuario, 28-12). Devuelve true si asignó alguno.
  */
 async function asignarMenuMasParecido(servicios: ServicioParaComparar[], platosOds: Record<string, string[]>): Promise<boolean> {
-  const sinMenu = servicios.filter((s) => !s.menu_id && !!s.pax && (platosOds[s.id] ?? []).length >= 5);
+  const sinMenu = servicios.filter((s) => !s.menu_id && !!s.pax && analizarConBase(platosOds[s.id] ?? [], []).nuevos.length > 0);
   if (!sinMenu.length) return false;
   const menus = ok<{ id: string; nombre: string }[] | null>(await supabase.from("menus").select("id,nombre").eq("area", "eventos").eq("activo", true)) ?? [];
   const normales = new Set(menus.filter((m) => !/modificado/i.test(m.nombre)).map((m) => m.id));
@@ -59,13 +61,30 @@ async function asignarMenuMasParecido(servicios: ServicioParaComparar[], platosO
   }
   let cambio = false;
   for (const s of sinMenu) {
-    const id = menuMasParecido(platosOds[s.id], bases);
-    if (!id) continue;
+    const platos = platosOds[s.id];
+    // con 5 platos o más se busca el menú normal más parecido; si no hay (o trae pocos platos), ficha propia con sus platos
+    const id = (platos.length >= 5 ? menuMasParecido(platos, bases) : null) ?? (await crearFichaPropia(s, platos));
     ok<unknown>(await supabase.from("servicios").update({ menu_id: id }).eq("id", s.id).select("id"));
     s.menu_id = id;
     cambio = true;
   }
   return cambio;
+}
+
+/** Ficha nueva «Finger modificado · cliente dd-mm hh:mm» con solo los platos de la orden (ningún menú normal se le parece). */
+async function crearFichaPropia(s: ServicioParaComparar, platos: string[]): Promise<string> {
+  const nuevos = analizarConBase(platos, []).nuevos;
+  const cliente = clienteCorto(s.ods?.nombre_reserva);
+  const tipo = /finger/i.test(s.funcion ?? "") ? "Finger" : "Menú";
+  const nombreBase = `${tipo} modificado · ${cliente} ${s.fecha.slice(8)}-${s.fecha.slice(5, 7)} ${(s.hora_inicio ?? "").slice(0, 5)}`.trim();
+  const descripcion = `${DESCRIPCION_FINGER_AUTO} Menú propio de la orden: ${nuevos.map((x) => x.texto).join("; ")}.`;
+  for (let n = 1; n <= 9; n++) {
+    const nombre = n === 1 ? nombreBase : `${nombreBase} (${n})`;
+    const hay = ok<{ id: string; descripcion: string | null }[] | null>(await supabase.from("menus").select("id,descripcion").eq("area", "eventos").eq("nombre", nombre)) ?? [];
+    if (!hay.length) return crearFicha(null, nombre, descripcion, [], nuevos, [], []);
+    if (hay[0].descripcion === descripcion) return hay[0].id;
+  }
+  throw new Error("No se ha podido crear la ficha del menú de la orden.");
 }
 
 async function crearFingersModificadosInterna(
@@ -151,12 +170,13 @@ async function lineasDeOtroMenu(
 }
 
 async function crearFicha(
-  menuNormalId: string, nombre: string, descripcion: string, faltan: PlatoBase[], nuevos: { texto: string; pos: number }[],
+  menuNormalId: string | null, nombre: string, descripcion: string, faltan: PlatoBase[], nuevos: { texto: string; pos: number }[],
   platosBase: PlatoBase[], posBase: number[],
 ): Promise<string> {
-  const lineas = ok<LineaFicha[]>(await supabase.from("menu_lineas")
+  // menuNormalId null = ficha propia: sin líneas de partida, solo los platos de la orden
+  const lineas = menuNormalId ? ok<LineaFicha[]>(await supabase.from("menu_lineas")
     .select("orden,grupo,componente,unidad,cantidad_por_pax,porcentaje,divisor,fila_plantilla,notas,revisada,receta_id,temporada,no_va")
-    .eq("menu_id", menuNormalId).order("orden"));
+    .eq("menu_id", menuNormalId).order("orden")) : [];
   const nuevo = ok<{ id: string }>(await supabase.from("menus").insert({ nombre, area: "eventos", activo: true, descripcion }).select("id").single());
   const maxOrden = lineas.reduce((m, l) => Math.max(m, l.orden), 0);
   const copia = lineas.map((l) => ({
@@ -204,7 +224,7 @@ async function crearFicha(
   todas.forEach((x, i) => { x.l.orden = i + 1; });
   ok<unknown>(await supabase.from("menu_lineas").insert(todas.map((x) => x.l)).select("id"));
   // el mismo Excel que el menú normal (si ya tiene plantilla)
-  await supabase.storage.from("plantillas").copy(`eventos/${menuNormalId}.xlsx`, `eventos/${nuevo.id}.xlsx`);
+  if (menuNormalId) await supabase.storage.from("plantillas").copy(`eventos/${menuNormalId}.xlsx`, `eventos/${nuevo.id}.xlsx`);
   return nuevo.id;
 }
 
