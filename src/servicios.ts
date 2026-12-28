@@ -152,6 +152,11 @@ export function prepararServicios(
           area = null;
           alertas.push({ severidad: "info", codigo: "coffee_sin_comida", mensaje: "Sale en la agenda como coffee pero la orden no trae ningún menú de comida: no entra en producción. Si lo necesitas, elige el área Coffees." });
         }
+        // Lo mismo con un finger: si la orden no trae su menú, no se toma en cuenta (pedido del usuario, 28-12).
+        if (area === "eventos" && /finger/i.test(s.funcion ?? "")) {
+          area = null;
+          alertas.push({ severidad: "info", codigo: "finger_sin_menu", mensaje: "Sale en la agenda como finger pero la orden no trae su menú: no entra en producción. Si lo necesitas, elige el área Eventos." });
+        }
       } else if (!menuId) {
         alertas.push(
           area === "coffees"
