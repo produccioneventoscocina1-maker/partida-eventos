@@ -91,7 +91,8 @@ export function menuMasParecido(platos: string[], bases: Map<string, PlatoBase[]
   for (const [id, lista] of bases) {
     const c = compararConBase(platos, lista);
     const comunes = lista.length - c.faltan.length;
-    if (comunes < 1) continue;
+    // se parece de verdad si la orden trae al menos la mitad de los platos del menú (un solo plato en común no basta)
+    if (comunes < 1 || comunes * 2 < lista.length) continue;
     const dif = c.nuevos.length + c.faltan.length;
     if (!mejor || dif < mejor.dif || (dif === mejor.dif && comunes > mejor.comunes)) mejor = { id, dif, comunes };
   }

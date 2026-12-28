@@ -65,8 +65,12 @@ export function lineasDeCoffeeModificado(
     }
     const t = sinTildes(plato);
     if (!plato) continue;
+    // El Cola-Cao en sobre es del hotel, no se produce (pedido del usuario, 29-12).
+    if (/cola\s*-?\s*cao/.test(t)) continue;
     if (/^cookies?\b/.test(t)) {
-      poner("Cookies 3 chocolates", "ud", 1, 1, null, null, 12);
+      // «Cookies 3 chocolates» es la del menú; una cookie de otro sabor (chocolate blanco y frambuesa, nueces…) lleva su propio nombre (29-12).
+      const delMenu = /^cookies?$/.test(t) || /(3|tres) chocolates/.test(t);
+      poner(delMenu ? "Cookies 3 chocolates" : plato, "ud", 1, 1, null, null, 12);
     } else if (/^fruta/.test(t)) {
       poner("Fruta", "ud", 1, 1, null, receta("Fruta de temporada"), 13);
     } else if (/chia/.test(t)) {
@@ -110,6 +114,11 @@ export function lineasDeCoffeeModificado(
       poner("Mini chapata", "ud", 1, 1);
       poner("Anillas de calamar", "ud", 2, 1, "2 anillas por bocadillo");
       poner("Alioli de lima", "g", 10, 1, "10 g por bocadillo");
+    } else if (/pincho.*tortilla|tortilla.*pincho/.test(t)) {
+      // Pincho de tortilla (cocina, 26-12 y 29-12): NO es la flauta de tortilla. 1 ud + alioli 2 g + piquillo 3 g, sin pan.
+      poner("Pincho de tortilla", "ud", 1, 1);
+      poner("Alioli", "g", 2, 1, "Un punto de alioli por pincho");
+      poner("Pimiento de piquillo", "g", 3, 1, "3 g por pincho");
     } else if (/tortilla/.test(t)) {
       // Como el coffee «Sabor y Tradición»: flauta de tortilla con mayo-piquillo.
       poner("Flautas", "ud", 1, 1, "Mini baguette de tortilla");
