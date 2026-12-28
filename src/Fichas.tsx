@@ -178,7 +178,11 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
 
       {visible && (
         <div className={elegida ? "" : "hidden lg:block print:block"}>
-          <Ficha key={visible.id} receta={visible} datos={datos} esAdmin={esAdmin} alCambiar={alCambiar} alVolver={() => setParams({})} />
+          <Ficha
+            key={visible.id} receta={visible} datos={datos} esAdmin={esAdmin} alCambiar={alCambiar} alVolver={() => setParams({})}
+            // al subir, cambiar o quitar la foto, la miniatura de la lista (donde estaba la letra) se pone al día al momento
+            alFoto={(url) => setFotos((f) => { const n = { ...f }; if (url) n[visible.id] = url; else delete n[visible.id]; return n; })}
+          />
         </div>
       )}
     </div>
@@ -189,8 +193,8 @@ function Recetas({ datos, esAdmin, alCambiar }: { datos: Datos; esAdmin: boolean
 const ALINO_POR_KG = 160;
 const conComa = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 
-function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
-  receta: RecetaFicha; datos: Datos; esAdmin: boolean; alCambiar: AlCambiar; alVolver: () => void;
+function Ficha({ receta, datos, esAdmin, alCambiar, alVolver, alFoto }: {
+  receta: RecetaFicha; datos: Datos; esAdmin: boolean; alCambiar: AlCambiar; alVolver: () => void; alFoto: (url: string) => void;
 }) {
   const ingredientes = datos.ingredientes.filter((i) => i.receta_id === receta.id);
   const tareas = datos.tareas.filter((t) => t.receta_id === receta.id);
@@ -269,7 +273,7 @@ function Ficha({ receta, datos, esAdmin, alCambiar, alVolver }: {
       <div className="space-y-6 p-4 sm:p-6">
         {receta.aviso && <p className="aviso aviso-alerta"><b>Por confirmar.</b> {receta.aviso}</p>}
 
-        <FotoReceta recetaId={receta.id} nombre={receta.nombre} esAdmin={esAdmin} />
+        <FotoReceta recetaId={receta.id} nombre={receta.nombre} esAdmin={esAdmin} alCambiar={alFoto} />
 
         <Alergenos
           recetaId={receta.id} nombre={receta.nombre} alergenos={receta.alergenos ?? null} esAdmin={esAdmin}

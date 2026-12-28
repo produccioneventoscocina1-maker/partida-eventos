@@ -16,14 +16,18 @@ async function reducir(f: File): Promise<Blob> {
   return new Promise((ok, mal) => c.toBlob((b) => (b ? ok(b) : mal(new Error("No se ha podido leer la foto"))), "image/jpeg", 0.85));
 }
 
-export default function FotoReceta({ recetaId, nombre, esAdmin }: { recetaId: string; nombre: string; esAdmin: boolean }) {
+export default function FotoReceta({ recetaId, nombre, esAdmin, alCambiar }: { recetaId: string; nombre: string; esAdmin: boolean; alCambiar?: (url: string) => void }) {
   const ruta = `recetas/${recetaId}`;
   const [url, setUrl] = useState("");
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState("");
 
   // Sin foto, la dirección firmada da error y no se enseña nada.
-  const leer = async () => setUrl((await supabase.storage.from("mesas").createSignedUrl(ruta, 3600)).data?.signedUrl ?? "");
+  const leer = async () => {
+    const u = (await supabase.storage.from("mesas").createSignedUrl(ruta, 3600)).data?.signedUrl ?? "";
+    setUrl(u);
+    return u;
+  };
   useEffect(() => {
     void leer();
   }, [ruta]);
@@ -35,7 +39,7 @@ export default function FotoReceta({ recetaId, nombre, esAdmin }: { recetaId: st
     try {
       const r = await supabase.storage.from("mesas").upload(ruta, await reducir(f), { contentType: "image/jpeg", upsert: true });
       if (r.error) throw r.error;
-      await leer();
+      alCambiar?.(await leer()); // la miniatura de la lista (donde sale la letra) se pone al día al momento
     } catch (e) {
       setError((e as { message?: string }).message ?? "No se ha podido subir");
     }
@@ -46,7 +50,7 @@ export default function FotoReceta({ recetaId, nombre, esAdmin }: { recetaId: st
     if (!(await confirmar({ titulo: "¿Quitar la foto de esta ficha?", boton: "Quitar", peligro: true }))) return;
     const r = await supabase.storage.from("mesas").remove([ruta]);
     if (r.error) setError(r.error.message);
-    else setUrl("");
+    else { setUrl(""); alCambiar?.(""); }
   }
 
   if (!url && !esAdmin) return null;
