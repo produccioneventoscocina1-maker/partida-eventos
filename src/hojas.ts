@@ -113,7 +113,8 @@ function agregarFilas(xml: string, base: LineaMenu[], nuevas: LineaNueva[], colu
     const claveGrupo = nv.grupo ?? "";
     const yaEtiquetado = rangos.has(claveGrupo);
     // un plato sin grupo propio (su grupo es su mismo nombre) no lleva etiqueta: su nombre ya sale en la columna B
-    const grupoEsElPlato = !!nv.grupo && nv.componente.startsWith(nv.grupo.replace(/…$/, ""));
+    // (solo si es una fila suelta: un grupo de varias filas, como pincho + alioli + piquillo, sí lleva su nombre)
+    const grupoEsElPlato = !!nv.grupo && nv.componente.startsWith(nv.grupo.replace(/…$/, "")) && nuevas.filter((x) => x.grupo === nv.grupo).length === 1;
     const etiqueta = delUltimoGrupo || yaEtiquetado || grupoEsElPlato ? null : nv.grupo;
     const ya = desplazadas.get(ancla) ?? 0;
     const n = ancla + 1 + ya;
@@ -256,7 +257,7 @@ function reconstruirTabla(
         else sinValor(`A${r}`);
       } else {
         sinValor(`A${r}`);
-        const propio = !!nv!.grupo && nv!.componente.startsWith(nv!.grupo.replace(/…$/, ""));
+        const propio = !!nv!.grupo && nv!.componente.startsWith(nv!.grupo.replace(/…$/, "")) && nuevas.filter((x) => x.grupo === nv!.grupo).length === 1;
         if (nv!.grupo && !propio) f = ponerTexto(f, `A${r}`, etiquetaCorta(nv!.grupo));
       }
     } else {
