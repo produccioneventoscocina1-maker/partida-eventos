@@ -8,7 +8,13 @@ export interface PlatoBase { texto: string; grupo: string | null; componente: st
 // «mini» no distingue platos: «mini hamburguesas de ternera» no es «mini albóndigas de ternera»
 const STOP = new Set(["de", "del", "la", "el", "los", "las", "con", "y", "en", "su", "sus", "al", "un", "una", "para", "por", "mini"]);
 // líneas de la orden que no son platos (notas de alergias, separadores…)
-const RUIDO = /^(catering notes|alergias|alergenos|alérgenos|intolerancias|general notes|_+$|dish$)/i;
+// («Exp 200» es el código de expedición de una estación, no un plato)
+const RUIDO = /^(catering notes|alergias|alergenos|alérgenos|intolerancias|general notes|_+$|dish$|exp\.?\s*\d+$)/i;
+
+/** ¿Esta línea de la orden es un plato de verdad (y no una nota, un separador o un código)? */
+export function esPlatoDeLaOrden(p: string): boolean {
+  return !RUIDO.test(p.trim()) && raices(p).size > 0;
+}
 
 /** «SOPAS: Consomé asiático» → «Consomé asiático»; «Verano: Gazpacho…» → «Gazpacho…» */
 export function limpiarPlato(p: string): string {

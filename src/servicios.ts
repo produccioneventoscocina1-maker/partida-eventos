@@ -2,6 +2,7 @@
 // clasifica en Coffees / Eventos / Mesas, busca la ficha de menú y genera alertas.
 import { normalizar, type OdsParseada } from "./ods";
 import { esCoffeePropio } from "./coffeeModificado";
+import { esPlatoDeLaOrden } from "./comparaMenu";
 
 export type Area = "coffees" | "eventos" | "mesas";
 export type Severidad = "info" | "aviso" | "error";
@@ -152,11 +153,6 @@ export function prepararServicios(
           area = null;
           alertas.push({ severidad: "info", codigo: "coffee_sin_comida", mensaje: "Sale en la agenda como coffee pero la orden no trae ningún menú de comida: no entra en producción. Si lo necesitas, elige el área Coffees." });
         }
-        // Lo mismo con un finger: si la orden no trae su menú, no se toma en cuenta (pedido del usuario, 28-12).
-        if (area === "eventos" && /finger/i.test(s.funcion ?? "")) {
-          area = null;
-          alertas.push({ severidad: "info", codigo: "finger_sin_menu", mensaje: "Sale en la agenda como finger pero la orden no trae su menú: no entra en producción. Si lo necesitas, elige el área Eventos." });
-        }
       } else if (!menuId) {
         alertas.push(
           area === "coffees"
@@ -165,6 +161,13 @@ export function prepararServicios(
               : { severidad: "info", codigo: "coffee_pendiente", mensaje: "Coffee break sin menú reconocido: elige su menú en la pestaña Coffee." }
             : { severidad: "aviso", codigo: "menu_sin_ficha", mensaje: `No hay ficha de producción para el menú "${b.menuTexto}".` },
         );
+      }
+
+      // Un servicio de Eventos sin menú reconocido y sin ningún plato en la orden (finger, vino español, cóctel…) no se toma en cuenta
+      // (pedido del usuario, 28-12). Si trae platos, entra y se le hace su ficha al abrir la semana.
+      if (area === "eventos" && !menuId && !(b?.platos ?? []).some((p) => esPlatoDeLaOrden(p.texto))) {
+        area = null;
+        alertas.push({ severidad: "info", codigo: "eventos_sin_menu", mensaje: "La orden no trae menú ni platos para este servicio: no entra en producción. Si lo necesitas, elige el área Eventos." });
       }
 
       // --- pax
